@@ -39,7 +39,7 @@ export const PROJECT_BY_ID = Object.fromEntries(PROJECTS.map((p) => [p.id, p]));
 /** Cost (resource -> amount) of the given stage (0-based). */
 export function projectStageCost(p: ProjectDef, stage: number): Record<string, number> {
   const era = ERAS[p.era - 1]!;
-  const next = ERAS[p.era] ? ERAS[p.era]!.scale : era.scale + 11;
+  const next = ERAS[p.era] ? ERAS[p.era]!.scale : era.scale + 20;
   const span = next - era.scale;
   const log = era.scale + span * (0.45 + 0.12 * stage);
   const out: Record<string, number> = {};

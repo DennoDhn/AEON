@@ -1,7 +1,7 @@
 import { BUILDINGS, type BuildingDef } from '../../content/buildings';
 import { ERAS } from '../../content/eras';
 import { buildingCost, buyBuilding, canAfford, isBuildingUnlocked, maxBuyable } from '../../engine/economy';
-import { hasFeature, milestoneCount, nextMilestone } from '../../engine/modifiers';
+import { hasFeature, markDirty, milestoneCount, nextMilestone } from '../../engine/modifiers';
 import { TECH_BY_ID } from '../../content/techs';
 import { costChips, fmt, h, resIcon, resName, setText, toggle } from '../dom';
 import { Panel } from '../panel';
@@ -88,6 +88,20 @@ export class BuildPanel extends Panel {
       h('div', null, h('div', { class: 'bname' }, countEl, h('h3', null, b.name)), h('p', null, b.desc), outEl, effEl),
       right, meta, h('div', { class: 'ms' }, msBar, msTxt));
     if (!unlocked && b.requires) card.append(h('p', { class: 'small warn', style: 'grid-column:1/-1' }, `Benötigt Forschung: ${TECH_BY_ID[b.requires]?.name ?? b.requires}`));
+    if (unlocked && (b.kind === 'converter' || b.kind === 'producer')) {
+      const pb = h('button', { class: 'btn tiny ghost', title: 'Betrieb pausieren/fortsetzen (keine Produktion, kein Verbrauch)' });
+      const sync = () => { const on = !!this.s.paused[b.id]; pb.textContent = on ? '▶ fortsetzen' : '⏸'; pb.classList.toggle('warn', on); card.classList.toggle('paused', on); };
+      pb.addEventListener('click', () => {
+        if (this.s.paused[b.id]) { delete this.s.paused[b.id]; this.s.auto.goalPaused = this.s.auto.goalPaused.filter((x) => x !== b.id); }
+        else this.s.paused[b.id] = 1;
+        markDirty(this.s);
+        this.game.refreshRates();
+        sync();
+        this.app.audio.play('toggle');
+      });
+      this.bind(sync);
+      meta.append(pb);
+    }
     if (hasFeature(s, 'autobuyer') && unlocked) {
       const prio = h('span', { class: 'prio', title: 'Priorität des Autokäufers' });
       for (const p of [0, 1, 2]) {
@@ -121,7 +135,10 @@ export class BuildPanel extends Panel {
         setText(outEl, `Basis: ${Object.entries(b.prod).map(([r, v]) => `${resIcon(r)} ${fmt(v)}/s`).join(' · ')}`);
       }
       const eff = rates.eff[b.id];
-      if (eff !== undefined && eff < 0.995) {
+      if (st.paused[b.id]) {
+        setText(effEl, st.auto.goalPaused.includes(b.id) ? '⏸ Pausiert durch Zielschutz (schont Ressourcen für das nächste Zeitalter)' : '⏸ Pausiert');
+        effEl.className = 'eff warn';
+      } else if (eff !== undefined && eff < 0.995) {
         const short = Object.keys(b.cons).filter((r) => rates.bottlenecks.includes(r));
         setText(effEl, `⚠ Auslastung ${(eff * 100).toFixed(0)} % – Engpass: ${short.map(resName).join(', ')}`);
         effEl.className = 'eff bad';

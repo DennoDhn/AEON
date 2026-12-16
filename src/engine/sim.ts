@@ -101,7 +101,7 @@ export function click(s: GameState): Big {
 export const ABILITIES: Record<AbilityId, { name: string; desc: string; cd: number; duration: number; feature: 'overdrive' | 'surge' | 'timewarp' }> = {
   overdrive: { name: 'Overdrive', desc: 'Gesamte Produktion ×3 für 30 s.', cd: 300, duration: 30, feature: 'overdrive' },
   surge: { name: 'Erkenntnisschub', desc: 'Sofort 120 s Forschungsdatenproduktion.', cd: 600, duration: 0, feature: 'surge' },
-  timewarp: { name: 'Zeitsprung', desc: 'Verbraucht 50 % der temporalen Energie und simuliert bis zu 1 h Produktion sofort.', cd: 300, duration: 0, feature: 'timewarp' },
+  timewarp: { name: 'Zeitsprung', desc: 'Verbraucht 50 % der temporalen Energie und simuliert bis zu 15 min (mit Verbesserungen mehr) Produktion sofort.', cd: 1800, duration: 0, feature: 'timewarp' },
 };
 
 export function abilityReady(s: GameState, id: AbilityId): boolean {
@@ -139,7 +139,7 @@ export function useAbility(s: GameState, id: AbilityId, simulate?: (seconds: num
   const spend = temporal.mul(0.5);
   const frac = cap.isZero() ? 0 : Math.min(1, spend.div(cap).toNumber() * 2);
   s.res.temporal = temporal.sub(spend);
-  const seconds = Math.min(4 * 3600, 1800 * frac * Math.sqrt(m.ability));
+  const seconds = Math.min(2 * 3600, 900 * frac * Math.sqrt(m.ability));
   if (simulate && seconds > 0) simulate(seconds);
   return seconds;
 }

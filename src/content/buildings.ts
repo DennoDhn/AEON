@@ -214,7 +214,7 @@ function parseW(s?: string): Record<string, number> {
 
 function eraSpan(era: number): number {
   const cur = ERAS[era - 1]!.scale;
-  const next = ERAS[era] ? ERAS[era]!.scale : cur + 11;
+  const next = ERAS[era] ? ERAS[era]!.scale : cur + 20;
   return next - cur;
 }
 

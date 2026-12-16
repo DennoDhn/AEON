@@ -22,14 +22,20 @@ export function isLayerUnlocked(s: GameState, id: LayerId): boolean {
   return s.stats.maxEra >= l.unlockEra || s.prestige[id].count > 0;
 }
 
+/** Holding the next layer's currency boosts this layer's gain (log-linear). */
+export const CROSS_LAYER_GAIN = 0.1;
+export const IP_GAIN = 0.15;
+/** Upgrade cost exponent grows super-linearly: lvl·log(g)·(1 + lvl/UPGRADE_SQ). */
+export const UPGRADE_SQ = 12;
+
 export function prestigeMultiplierLog(s: GameState, id: LayerId): number {
   const m = getMods(s);
   let L = (m.prestige.get(id) ?? 0) + (m.prestige.get('all') ?? 0);
   const ord = LAYER_BY_ID[id].order;
   for (const l of LAYERS) {
-    if (l.order === ord + 1 && l.id !== 'infinity') L += 0.3 * Big.ONE.add(s.res[l.currency] ?? Big.ZERO).log10();
+    if (l.order === ord + 1 && l.id !== 'infinity') L += CROSS_LAYER_GAIN * Big.ONE.add(s.res[l.currency] ?? Big.ZERO).log10();
   }
-  if (id !== 'infinity') L += 0.5 * Big.ONE.add(s.res.ip ?? Big.ZERO).log10();
+  if (id !== 'infinity') L += IP_GAIN * Big.ONE.add(s.res.ip ?? Big.ZERO).log10();
   const reality = REALITY_BY_ID[s.reality];
   if (id === 'reality' && reality) L += Math.log10(reality.shardMul);
   return L;
@@ -116,6 +122,8 @@ export function resetRun(s: GameState, challenge: { id: string; tier: number } |
   s.res = { ...zeroRes(), ...keepMeta };
   s.runTotal = zeroRes();
   s.buildings = {};
+  s.paused = {};
+  s.auto.goalPaused = [];
   s.techs = {};
   s.projects = {};
   s.temps = [];
@@ -203,7 +211,7 @@ export function emptyPrestige() {
 
 export function upgradeCost(layer: LayerId, upId: string, lvl: number): Big {
   const u = LAYER_BY_ID[layer].upgrades.find((x) => x.id === upId)!;
-  return Big.fromNumber(u.baseCost).mul(Big.pow10(lvl * Math.log10(u.costGrowth))).floor().max(1);
+  return Big.fromNumber(u.baseCost).mul(Big.pow10(lvl * Math.log10(Math.max(1.01, u.costGrowth)) * (1 + lvl / UPGRADE_SQ))).floor().max(1);
 }
 
 export function buyUpgrade(s: GameState, layer: LayerId, upId: string): boolean {

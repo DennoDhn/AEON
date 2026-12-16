@@ -49,25 +49,32 @@ export function globalLog(s: GameState, m: Mods): number {
   return L;
 }
 
-export const PASSIVE_EXP: Record<string, number> = { rebirth: 0.45, ascension: 0.7, singularity: 0.9, reality: 1, infinity: 2 };
+export const PASSIVE_EXP: Record<string, number> = { rebirth: 0.4, ascension: 0.5, singularity: 0.6, reality: 0.7, infinity: 1 };
 
 /** Diminishing returns for booster sums: linear up to +100 %, then v^0.75. */
 export function boostDR(v: number): number {
   return v <= 1 ? v : Math.pow(v, 0.75);
 }
 
+/** log10 of the per-unit compounding factor of non-energy storage buildings. */
+export const STORAGE_COMPOUND_LOG = Math.log10(1.15);
+
 export function capOf(s: GameState, res: string, m: Mods = getMods(s)): Big | null {
   const def = RES_BY_ID[res];
   if (!def || def.baseCap === undefined) return null;
   let total = Big.fromNumber(def.baseCap);
+  let geo = 0;
   for (const b of BUILDINGS) {
     const st = b.storage[res];
     const c = s.buildings[b.id] ?? 0;
     if (!st || !c) continue;
     const L = g(m.storage, 'all') + g(m.storage, `b:${b.id}`);
     total = total.add(Big.fromNumber(st * c).mul(Big.pow10(L)));
+    // containment-type storage compounds (×1.15 per unit) so that late
+    // capped resources can always reach their era targets
+    if (res !== 'energy') geo += c * STORAGE_COMPOUND_LOG;
   }
-  let L = g(m.cap, res);
+  let L = g(m.cap, res) + geo;
   if (res === 'energy') L += 0.7 * (ERAS[s.era - 1]!.scale - 1);
   return total.mul(Big.pow10(L));
 }
@@ -91,6 +98,30 @@ function boostsPerEra(s: GameState, m: Mods): { era: number[]; res: Record<strin
   return { era, res };
 }
 
+/**
+ * Consumption of one additional unit of a converter at the current
+ * multipliers (used by smart purchasing to avoid starving supply chains).
+ */
+export function unitConsumption(s: GameState, b: BuildingDef, rates: Rates, m: Mods = getMods(s)): Record<string, Big> {
+  const L = rates.bLog[b.id] ?? buildingLog(s, m, b, rates.globalLog, rates.eraBoost);
+  const cl = L * CONS_SCALE + g(m.cons, 'all') + g(m.cons, `era:${b.era}`) + g(m.cons, `b:${b.id}`);
+  const out: Record<string, Big> = {};
+  for (const [r, base] of Object.entries(b.cons)) out[r] = Big.fromNumber(base).mul(Big.pow10(cl));
+  return out;
+}
+
+/** True if buying one more unit would push any input's demand above `limit` × its gross supply. */
+export function wouldStarve(s: GameState, b: BuildingDef, rates: Rates, limit = 0.9): boolean {
+  if (b.kind !== 'converter') return false;
+  const u = unitConsumption(s, b, rates);
+  for (const [r, v] of Object.entries(u)) {
+    const supply = rates.prod[r] ?? Big.ZERO;
+    if (supply.isZero()) continue; // stock-only inputs: purchase limited by affordability anyway
+    if ((rates.cons[r] ?? Big.ZERO).add(v).gt(supply.mul(limit))) return true;
+  }
+  return false;
+}
+
 export function buildingLog(s: GameState, m: Mods, b: BuildingDef, gl: number, eraBoost: number[]): number {
   let L = gl + g(m.prod, `era:${b.era}`) + g(m.prod, `b:${b.id}`) + g(m.prod, `branch:${b.branch}`);
   L += Math.log10(1 + boostDR(eraBoost[b.era] ?? 0));
@@ -107,7 +138,7 @@ export function buildingLog(s: GameState, m: Mods, b: BuildingDef, gl: number, e
 export function computeRates(s: GameState, dt = 1, m: Mods = getMods(s)): Rates {
   const gl = globalLog(s, m);
   const { era: eraBoost, res: resBoost } = boostsPerEra(s, m);
-  const active = BUILDINGS.filter((b) => (s.buildings[b.id] ?? 0) > 0 && (b.kind === 'producer' || b.kind === 'converter'));
+  const active = BUILDINGS.filter((b) => (s.buildings[b.id] ?? 0) > 0 && !s.paused[b.id] && (b.kind === 'producer' || b.kind === 'converter'));
   const bLog: Record<string, number> = {};
   const outBase: Record<string, Record<string, Big>> = {};
   const consBase: Record<string, Record<string, Big>> = {};

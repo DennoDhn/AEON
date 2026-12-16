@@ -9,12 +9,13 @@ import { EVENT_BY_ID } from '../content/events';
 import { LAYERS, type LayerId } from '../content/prestige';
 import { PROJECTS } from '../content/projects';
 import { TECHS } from '../content/techs';
-import { buildingCost, buyBuilding, canAfford, computeRates, isBuildingUnlocked, maxBuyable } from '../engine/economy';
+import { buildingCost, buyBuilding, canAfford, computeRates, isBuildingUnlocked, maxBuyable, wouldStarve } from '../engine/economy';
 import { launchExpedition } from '../engine/expeditions';
 import { resolveEvent } from '../engine/events';
 import { getMods, hasFeature } from '../engine/modifiers';
 import { buyUpgrade, isLayerUnlocked, performPrestige, prestigeGain, upgradeCost } from '../engine/prestige';
-import { advanceEra, availableTechs, canAdvanceEra, contributeProject, projectRemaining, research, techCost } from '../engine/progression';
+import { advanceEra, availableTechs, canAdvanceEra, contributeProject, eraRequirements, projectRemaining, research, techCost } from '../engine/progression';
+import { goalTargets, protectedGoalResources } from '../engine/automation';
 import { abilityReady, click, tick, useAbility } from '../engine/sim';
 import type { GameState } from '../engine/state';
 
@@ -143,6 +144,8 @@ export function botAct(s: GameState, p: BotProfile, rng: Rng, st: BotStats): boo
       }
     }
   }
+  const prot = new Set(p.kind === 'random' ? [] : protectedGoalResources(s, rates));
+  const targets = goalTargets(s, rates);
   for (let guard = 0; guard < 400; guard++) {
     let best: string | null = null;
     let bestV = Infinity;
@@ -151,10 +154,15 @@ export function botAct(s: GameState, p: BotProfile, rng: Rng, st: BotStats): boo
       if (p.kind === 'industrialist' && b.kind === 'storage' && guard > 0) continue;
       // avoid converters whose inputs are bottlenecked (unless random bot)
       if (p.kind !== 'random' && b.kind === 'converter' && Object.keys(b.cons).some((r) => rates.bottlenecks.includes(r)) && !Object.keys(b.prod).some((r) => rates.bottlenecks.includes(r))) continue;
+      if (s.paused[b.id]) continue;
+      if (p.kind !== 'random' && wouldStarve(s, b, rates)) continue;
+      if (b.kind === 'converter' && Object.keys(b.cons).some((r) => prot.has(r) && !Object.keys(b.prod).some((x) => x !== r && targets[x] !== undefined && (s.res[x] ?? Big.ZERO).lt(targets[x]!)))) continue;
       if (b.kind === 'storage') {
         const r = Object.keys(b.storage)[0]!;
         const cap = rates.caps[r];
-        if (cap && (s.res[r] ?? Big.ZERO).lt(cap.mul(0.7))) continue;
+        const need = eraRequirements(s)?.[r];
+        const capBlocksGoal = !!cap && !!need && cap.lt(need);
+        if (cap && !capBlocksGoal && (s.res[r] ?? Big.ZERO).lt(cap.mul(0.7))) continue;
       }
       let v = valueOf(s, buildingCost(s, b.id, 1));
       v -= b.era * 0.3 + b.tier * 0.05; // prefer newer content slightly

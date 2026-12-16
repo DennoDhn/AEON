@@ -71,6 +71,7 @@ export class AutomationPanel extends Panel {
       }
       this.el.append(h('div', { class: 'card' }, h('h3', null, 'Gebäude-Autokäufer'),
         h('div', { class: 'row small' }, toggle(s.auto.smart, (v) => { this.s.auto.smart = v; }), h('span', null, 'Intelligenter Modus: Engpässe zuerst beheben, Umwandler bei Mangel pausieren, Speicher erst bei 80 % Füllstand.')),
+        h('div', { class: 'row small' }, toggle(s.auto.protectGoal, (v) => { this.s.auto.protectGoal = v; if (!v) { for (const id of this.s.auto.goalPaused) delete this.s.paused[id]; this.s.auto.goalPaused = []; } }), h('span', null, 'Zielschutz: Umwandler pausieren, die eine für das nächste Zeitalter benötigte Ressource aufzehren.')),
         h('div', { class: 'row small' }, h('span', null, 'Reserve:'), reserveIn, reserveLbl, m.features.has('autoReserve') ? null : h('span', { class: 'tiny muted' }, '(Forschung „Reserven“ nötig)')),
         h('p', { class: 'small muted' }, 'Autokäufer pro Gebäude im Bau-Menü schalten (Priorität ▽◇△). Schnellschalter je Zeitalter:'), byEra));
     }

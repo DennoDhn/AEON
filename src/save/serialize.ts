@@ -61,6 +61,13 @@ export const MIGRATIONS: Record<number, Migration> = {
     r.version = 3;
     return r;
   },
+  3: (r) => {
+    // v3: no pausable buildings, no era-goal protection
+    r.paused = isObj(r.paused) ? r.paused : {};
+    if (isObj(r.auto)) { r.auto.protectGoal ??= true; r.auto.goalPaused ??= []; }
+    r.version = 4;
+    return r;
+  },
 };
 
 export function migrate(raw: Raw): { raw: Raw; from: number; steps: number } {
@@ -97,6 +104,7 @@ export function revive(rawIn: Raw): GameState {
     allTotal: { ...d.allTotal, ...bigRec(raw.allTotal) },
     layerValue: { ...d.layerValue, ...(bigRec(raw.layerValue) as GameState['layerValue']) },
     buildings: {},
+    paused: {},
     techs: {},
     doctrineMemory: isObj(raw.doctrineMemory) ? (raw.doctrineMemory as Record<string, string>) : {},
     prestige: d.prestige,
@@ -115,6 +123,7 @@ export function revive(rawIn: Raw): GameState {
     log: Array.isArray(raw.log) ? raw.log.slice(-200) : [],
   };
   if (isObj(raw.buildings)) for (const [k, v] of Object.entries(raw.buildings)) if (BLD_BY_ID[k]) s.buildings[k] = Math.max(0, Math.floor(num(v)));
+  if (isObj(raw.paused)) for (const k of Object.keys(raw.paused)) if (BLD_BY_ID[k]) s.paused[k] = 1;
   if (isObj(raw.techs)) for (const k of Object.keys(raw.techs)) if (TECH_BY_ID[k]) s.techs[k] = 1;
   for (const l of LAYERS) {
     const p = isObj(raw.prestige) ? raw.prestige[l.id] : undefined;
@@ -136,6 +145,7 @@ export function revive(rawIn: Raw): GameState {
   }
   if (!Array.isArray(s.auto.rules)) s.auto.rules = [];
   if (!Array.isArray(s.auto.queue)) s.auto.queue = [];
+  if (!Array.isArray(s.auto.goalPaused)) s.auto.goalPaused = [];
   if (!Array.isArray(s.exp.discovered) || !s.exp.discovered.length) s.exp.discovered = [...d.exp.discovered];
   if (!Array.isArray(s.exp.active)) s.exp.active = [];
   if (!Array.isArray(s.exp.colonized)) s.exp.colonized = [];

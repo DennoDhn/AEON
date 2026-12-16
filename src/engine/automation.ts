@@ -5,10 +5,10 @@
 import { Big } from '../core/bignum';
 import { BUILDINGS, BLD_BY_ID } from '../content/buildings';
 import { TECH_BY_ID } from '../content/techs';
-import { buyWithBudget, capOf, computeRates, isBuildingUnlocked, type Rates } from './economy';
+import { buildingCost, buyWithBudget, capOf, computeRates, isBuildingUnlocked, wouldStarve, type Rates } from './economy';
 import { getMods, hasFeature } from './modifiers';
 import { performPrestige, prestigeGain } from './prestige';
-import { advanceEra, availableTechs, canAdvanceEra, contributeProject, projectsUnlocked, research, techCost, techStatus } from './progression';
+import { advanceEra, availableTechs, canAdvanceEra, contributeProject, eraRequirements, projectsUnlocked, research, techCost, techStatus } from './progression';
 import { canAfford } from './economy';
 import type { AbilityId, CondOp, GameState, Rule, RuleCond } from './state';
 
@@ -87,6 +87,62 @@ export function executeRule(s: GameState, rule: Rule, rates: Rates, hooks: AutoH
   }
 }
 
+/**
+ * Era-goal protection. Targets are the next era's requirements plus the
+ * construction inputs of the cheapest producer of every goal resource that is
+ * not produced yet. A target resource that is below target while drained
+ * (net <= 0 or bottlenecked) is "protected": converters consuming it are paused
+ * (unless they produce another missing target) and resumed once it recovers.
+ */
+export function goalTargets(s: GameState, rates: Rates): Record<string, Big> {
+  const req = eraRequirements(s);
+  if (!req) return {};
+  const out: Record<string, Big> = { ...req };
+  for (const [r, need] of Object.entries(req)) {
+    if ((s.res[r] ?? Big.ZERO).gte(need) || (rates.prod[r] ?? Big.ZERO).gt(0)) continue;
+    const prods = BUILDINGS.filter((b) => b.prod[r] !== undefined && isBuildingUnlocked(s, b));
+    let best: Record<string, Big> | null = null;
+    let bestV = Infinity;
+    for (const b of prods) {
+      const c = buildingCost(s, b.id, 1);
+      const v = Math.max(...Object.values(c).map((x) => x.log10()));
+      if (v < bestV) { bestV = v; best = c; }
+    }
+    if (best) for (const [k, v] of Object.entries(best)) out[k] = (out[k] ?? Big.ZERO).max(v);
+  }
+  return out;
+}
+
+export function protectedGoalResources(s: GameState, rates: Rates): string[] {
+  const out: string[] = [];
+  for (const [r, need] of Object.entries(goalTargets(s, rates))) {
+    if ((s.res[r] ?? Big.ZERO).gte(need)) continue;
+    if ((rates.net[r] ?? Big.ZERO).lte(0) || rates.bottlenecks.includes(r)) out.push(r);
+  }
+  return out;
+}
+
+function goalProtection(s: GameState, rates: Rates): void {
+  const targets = goalTargets(s, rates);
+  const below = (r: string) => targets[r] !== undefined && (s.res[r] ?? Big.ZERO).lt(targets[r]!);
+  const prot = new Set(protectedGoalResources(s, rates));
+  const exempt = (id: string, drained: string) => Object.keys(BLD_BY_ID[id]!.prod).some((x) => x !== drained && below(x));
+  s.auto.goalPaused = s.auto.goalPaused.filter((id) => {
+    const b = BLD_BY_ID[id];
+    const keep = !!b && Object.keys(b.cons).some((r) => below(r) && !exempt(id, r));
+    if (!keep) delete s.paused[id];
+    return keep;
+  });
+  for (const r of prot) {
+    for (const b of BUILDINGS) {
+      if (!b.cons[r] || !(s.buildings[b.id] ?? 0) || s.paused[b.id]) continue;
+      if (exempt(b.id, r)) continue;
+      s.paused[b.id] = 1;
+      s.auto.goalPaused.push(b.id);
+    }
+  }
+}
+
 export function tickAutomation(s: GameState, hooks: AutoHooks = {}, rep: AutoReport = { bought: {}, researched: [], prestiged: [] }): AutoReport {
   if (!s.auto.master) return rep;
   const m = getMods(s);
@@ -117,7 +173,11 @@ export function tickAutomation(s: GameState, hooks: AutoHooks = {}, rep: AutoRep
       }
     }
   }
-  const rates = computeRates(s, 1);
+  let rates = computeRates(s, 1);
+  if (s.auto.protectGoal && m.features.has('autobuyer')) {
+    goalProtection(s, rates);
+    rates = computeRates(s, 1);
+  }
   // rules
   if (m.features.has('rules')) {
     let slots = m.ruleSlots;
@@ -147,11 +207,15 @@ export function tickAutomation(s: GameState, hooks: AutoHooks = {}, rep: AutoRep
         }
         // still allowed if it produces a bottlenecked resource itself
         if (short && !relieves(b.id)) continue;
+        if (s.paused[b.id]) continue;
+        if (wouldStarve(s, b, rates)) continue;
       }
       if (s.auto.smart && b.kind === 'storage') {
         const r = Object.keys(b.storage)[0]!;
         const cap = capOf(s, r, m);
-        if (cap && (s.res[r] ?? Big.ZERO).lt(cap.mul(0.8))) continue; // only expand storage when nearly full
+        const need = eraRequirements(s)?.[r];
+        const capBlocksGoal = !!cap && !!need && cap.lt(need);
+        if (cap && !capBlocksGoal && (s.res[r] ?? Big.ZERO).lt(cap.mul(0.8))) continue; // only expand storage when nearly full (or when the cap blocks the era goal)
       }
       const n = buyWithBudget(s, b.id, 'max', bf);
       if (n) rep.bought[b.id] = (rep.bought[b.id] ?? 0) + n;

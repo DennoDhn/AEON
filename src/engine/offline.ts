@@ -4,7 +4,7 @@
  * default decisions) in adaptive steps. Not a simple rate × time multiply.
  */
 import { Big } from '../core/bignum';
-import { PRODUCIBLE, RESOURCES } from '../content/resources';
+import { RESOURCES } from '../content/resources';
 import type { AutoReport } from './automation';
 import type { ExpeditionReport } from './expeditions';
 import { tick } from './sim';
@@ -76,7 +76,6 @@ export function simulateOffline(s: GameState, seconds: number, opts: OfflineOpti
     const d = (s.res[r.id] ?? Big.ZERO).sub(before[r.id]!);
     if (!d.isZero()) gained[r.id] = d;
   }
-  void PRODUCIBLE;
   const events = s.log.slice(logStart).filter((l) => l.kind === 'event').map((l) => l.text);
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   return {

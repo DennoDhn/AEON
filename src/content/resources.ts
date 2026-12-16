@@ -45,27 +45,27 @@ export const RESOURCES: ResourceDef[] = [
   { id: 'helium3', name: 'Helium-3', short: 'H3', era: 5, lv: 14, color: '#b8fffa', icon: '◍', desc: 'Leichtes Isotop aus Mondregolith – idealer Fusionsbrennstoff.' },
   { id: 'ships', name: 'Raumschiffe', short: 'RS', era: 5, lv: 16, color: '#e8f0ff', icon: '⟁', desc: 'Raumschiffrümpfe. Werden für Expeditionen benötigt.' },
   // Era 6 — Interstellar Expansion
-  { id: 'exotic', name: 'Exotische Materie', short: 'EX', era: 6, lv: 20, color: '#ff8af0', icon: '❂', desc: 'Materie mit negativer Energiedichte. Stabilisiert Warpblasen.' },
-  { id: 'trade', name: 'Handelsgüter', short: 'HG', era: 6, lv: 21, color: '#ffd27a', icon: '⚖', desc: 'Interstellare Handelsware aus deinen Kolonien.' },
-  { id: 'colonies', name: 'Kolonien', short: 'KO', era: 6, lv: 25, color: '#9dffa1', icon: '⌂', desc: 'Besiedelte Welten. Jede Kolonie verstärkt die gesamte Zivilisation.', passive: 'Globale Produktion ×(1 + 10 % × log10(1+Kolonien)^1.5)' },
+  { id: 'exotic', name: 'Exotische Materie', short: 'EX', era: 6, lv: 21, color: '#ff8af0', icon: '❂', desc: 'Materie mit negativer Energiedichte. Stabilisiert Warpblasen.' },
+  { id: 'trade', name: 'Handelsgüter', short: 'HG', era: 6, lv: 22, color: '#ffd27a', icon: '⚖', desc: 'Interstellare Handelsware aus deinen Kolonien.' },
+  { id: 'colonies', name: 'Kolonien', short: 'KO', era: 6, lv: 26, color: '#9dffa1', icon: '⌂', desc: 'Besiedelte Welten. Jede Kolonie verstärkt die gesamte Zivilisation.', passive: 'Globale Produktion ×(1 + 10 % × log10(1+Kolonien)^1.5)' },
   // Era 7 — Galactic Empire
-  { id: 'stellar', name: 'Stellare Energie', short: 'ST', era: 7, lv: 29, color: '#ffe066', icon: '✺', desc: 'Direkt eingefangene Sternenleistung.' },
-  { id: 'dark', name: 'Dunkle Materie', short: 'DM', era: 7, lv: 32, color: '#8d7bff', icon: '●', desc: 'Unsichtbare Masse, die Galaxien zusammenhält.' },
+  { id: 'stellar', name: 'Stellare Energie', short: 'ST', era: 7, lv: 32, color: '#ffe066', icon: '✺', desc: 'Direkt eingefangene Sternenleistung.' },
+  { id: 'dark', name: 'Dunkle Materie', short: 'DM', era: 7, lv: 35, color: '#8d7bff', icon: '●', desc: 'Unsichtbare Masse, die Galaxien zusammenhält.' },
   // Era 8 — Quantum Supremacy
-  { id: 'antimatter', name: 'Antimaterie', short: 'AM', era: 8, lv: 38, color: '#ff5d8f', icon: '⊖', desc: 'Annihilationsbrennstoff. Benötigt Eindämmung.', baseCap: 1e6 },
-  { id: 'qubits', name: 'Quanteninformation', short: 'QI', era: 8, lv: 40, color: '#c58bff', icon: '⧖', desc: 'Kohärente Qubits für Wahrscheinlichkeitsberechnungen.' },
+  { id: 'antimatter', name: 'Antimaterie', short: 'AM', era: 8, lv: 44, color: '#ff5d8f', icon: '⊖', desc: 'Annihilationsbrennstoff. Benötigt Eindämmung.', baseCap: 1e6 },
+  { id: 'qubits', name: 'Quanteninformation', short: 'QI', era: 8, lv: 46, color: '#c58bff', icon: '⧖', desc: 'Kohärente Qubits für Wahrscheinlichkeitsberechnungen.' },
   // Era 9 — Gravity & Time
-  { id: 'gravity', name: 'Gravitationsenergie', short: 'GR', era: 9, lv: 47, color: '#7a8cff', icon: '◎', desc: 'Aus Raumzeitkrümmung gewonnene Energie.' },
-  { id: 'temporal', name: 'Temporale Energie', short: 'TE', era: 9, lv: 49, color: '#6dffe7', icon: '⌛', desc: 'Gespeicherte Zeit. Kann für Zeitsprünge aufgewendet werden.', baseCap: 1e8 },
+  { id: 'gravity', name: 'Gravitationsenergie', short: 'GR', era: 9, lv: 57, color: '#7a8cff', icon: '◎', desc: 'Aus Raumzeitkrümmung gewonnene Energie.' },
+  { id: 'temporal', name: 'Temporale Energie', short: 'TE', era: 9, lv: 59, color: '#6dffe7', icon: '⌛', desc: 'Gespeicherte Zeit. Kann für Zeitsprünge aufgewendet werden.', baseCap: 1e8 },
   // Era 10 — Dimensional Ascension
-  { id: 'fragments', name: 'Dimensionsfragmente', short: 'DF', era: 10, lv: 57, color: '#b16dff', icon: '⬡', desc: 'Splitter angrenzender Realitätsebenen.' },
-  { id: 'void', name: 'Leerenessenz', short: 'LE', era: 10, lv: 60, color: '#5a4b8f', icon: '◌', desc: 'Substanz des Raums zwischen Dimensionen.' },
+  { id: 'fragments', name: 'Dimensionsfragmente', short: 'DF', era: 10, lv: 72, color: '#b16dff', icon: '⬡', desc: 'Splitter angrenzender Realitätsebenen.' },
+  { id: 'void', name: 'Leerenessenz', short: 'LE', era: 10, lv: 75, color: '#5a4b8f', icon: '◌', desc: 'Substanz des Raums zwischen Dimensionen.' },
   // Era 11 — Multiverse Engineering
-  { id: 'essence', name: 'Kosmische Essenz', short: 'KE', era: 11, lv: 69, color: '#ffa6f2', icon: '✵', desc: 'Destillat ganzer Universen.' },
-  { id: 'seeds', name: 'Universumssamen', short: 'US', era: 11, lv: 73, color: '#fff3b0', icon: '❋', desc: 'Kompakte Startbedingungen neuer Universen.' },
+  { id: 'essence', name: 'Kosmische Essenz', short: 'KE', era: 11, lv: 90, color: '#ffa6f2', icon: '✵', desc: 'Destillat ganzer Universen.' },
+  { id: 'seeds', name: 'Universumssamen', short: 'US', era: 11, lv: 94, color: '#fff3b0', icon: '❋', desc: 'Kompakte Startbedingungen neuer Universen.' },
   // Era 12 — Beyond Infinity
-  { id: 'reality', name: 'Realitätsfragmente', short: 'RF', era: 12, lv: 82, color: '#ffffff', icon: '◇', desc: 'Bruchstücke der Wirklichkeit selbst.' },
-  { id: 'existence', name: 'Existenzenergie', short: 'EE', era: 12, lv: 86, color: '#ffd700', icon: '∞', desc: 'Die Energie, aus der Dasein entsteht. Erreicht sie 1.8e308, wird Infinity möglich.' },
+  { id: 'reality', name: 'Realitätsfragmente', short: 'RF', era: 12, lv: 110, color: '#ffffff', icon: '◇', desc: 'Bruchstücke der Wirklichkeit selbst.' },
+  { id: 'existence', name: 'Existenzenergie', short: 'EE', era: 12, lv: 114, color: '#ffd700', icon: '∞', desc: 'Die Energie, aus der Dasein entsteht. Erreicht sie 1e30 (Omega-Schwelle), wird Infinity möglich.' },
   // Meta currencies (prestige)
   { id: 'echoes', name: 'Echos', short: 'EC', era: 2, lv: 0, color: '#4fd8ff', icon: '↺', desc: 'Nachhall vergangener Durchläufe (Rebirth).', meta: true },
   { id: 'sparks', name: 'Aszendenzfunken', short: 'AF', era: 5, lv: 0, color: '#ffcf6b', icon: '✶', desc: 'Kristallisierte Transzendenz (Ascension).', meta: true },

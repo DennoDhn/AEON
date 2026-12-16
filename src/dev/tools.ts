@@ -123,7 +123,7 @@ export function resetSubsystem(s: GameState, sys: Subsystem): void {
   const fresh = createState(s.seed);
   switch (sys) {
     case 'resources': for (const r of RESOURCES) s.res[r.id] = fresh.res[r.id] ?? Big.ZERO; break;
-    case 'buildings': s.buildings = {}; break;
+    case 'buildings': s.buildings = {}; s.paused = {}; break;
     case 'techs': s.techs = {}; s.doctrineMemory = {}; break;
     case 'automation': s.auto = fresh.auto; break;
     case 'achievements': s.achievements = {}; s.secrets = {}; break;

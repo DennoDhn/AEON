@@ -4,7 +4,7 @@ import type { LayerId } from '../content/prestige';
 import { LAYERS } from '../content/prestige';
 import { RESOURCES } from '../content/resources';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export type CondOp = '>' | '>=' | '<' | '<=';
 export type RuleCond =
@@ -83,6 +83,8 @@ export interface GameState {
   /** energy-equivalent value produced since each layer's last reset */
   layerValue: Record<LayerId, Big>;
   buildings: Record<string, number>;
+  /** buildings whose operation is paused (no production, no consumption) */
+  paused: Record<string, 1>;
   techs: Record<string, 1>;
   doctrineMemory: Record<string, string>;
   prestige: Record<LayerId, PrestigeState>;
@@ -108,6 +110,9 @@ export interface GameState {
     autoProjects: boolean;
     autoEra: boolean;
     eventPolicy: 'default' | 'manual';
+    /** automatically pause converters that drain an era-goal resource */
+    protectGoal: boolean;
+    goalPaused: string[];
   };
   abilities: Record<AbilityId, { active: number; cd: number }>;
   temps: TempMod[];
@@ -151,6 +156,7 @@ export function createState(seed = Math.floor(Math.random() * 2 ** 31), now = Da
     allTotal: zeroRes(),
     layerValue: emptyLayerRecord(() => Big.ZERO),
     buildings: {},
+    paused: {},
     techs: {},
     doctrineMemory: {},
     prestige: emptyLayerRecord(() => ({ count: 0, upgrades: {}, best: Big.ZERO, total: Big.ZERO, lastTime: 0 })),
@@ -176,6 +182,8 @@ export function createState(seed = Math.floor(Math.random() * 2 ** 31), now = Da
       autoProjects: false,
       autoEra: true,
       eventPolicy: 'manual',
+      protectGoal: true,
+      goalPaused: [],
     },
     abilities: { overdrive: { active: 0, cd: 0 }, surge: { active: 0, cd: 0 }, timewarp: { active: 0, cd: 0 } },
     temps: [],
