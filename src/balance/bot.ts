@@ -7,13 +7,14 @@ import { Rng } from '../core/rng';
 import { BUILDINGS } from '../content/buildings';
 import { EVENT_BY_ID } from '../content/events';
 import { LAYERS, type LayerId } from '../content/prestige';
+import { MAX_ERA } from '../content/eras';
 import { PROJECTS } from '../content/projects';
 import { TECHS } from '../content/techs';
 import { buildingCost, buyBuilding, canAfford, computeRates, isBuildingUnlocked, maxBuyable, wouldStarve } from '../engine/economy';
 import { launchExpedition } from '../engine/expeditions';
 import { resolveEvent } from '../engine/events';
 import { getMods, hasFeature } from '../engine/modifiers';
-import { abandonChallenge, buyUpgrade, canEnterChallenge, enterChallenge, isLayerUnlocked, performPrestige, prestigeGain, upgradeCost } from '../engine/prestige';
+import { INFINITY_LIMIT, abandonChallenge, buyUpgrade, canEnterChallenge, enterChallenge, isLayerUnlocked, performPrestige, prestigeGain, upgradeCost } from '../engine/prestige';
 import { CHALLENGE_BASES, CHALLENGE_GOALS } from '../content/challenges';
 import { advanceEra, availableTechs, canAdvanceEra, contributeProject, eraRequirements, projectRemaining, research, techCost } from '../engine/progression';
 import { feedsGoal, goalTargets, protectedGoalResources } from '../engine/automation';
@@ -217,7 +218,9 @@ export function botAct(s: GameState, p: BotProfile, rng: Rng, st: BotStats): boo
     const stuck = s.time.played - st.lastEra > 12 * 3600;
     const enough = gain.gte(have.mul(stuck ? 0.25 : p.prestigeFactor * 0.5).max(1));
     const declining = Number.isFinite(peak) && rate < peak - Math.log10(1 / 0.8);
-    if (gain.gte(1) && t >= minRun && enough && (declining || stuck)) {
+    // in the final era, work towards the Omega threshold instead of cycling lower layers
+    const omegaHold = l.id !== 'infinity' && s.era >= MAX_ERA && (s.res.existence ?? Big.ZERO).lt(INFINITY_LIMIT);
+    if (gain.gte(1) && t >= minRun && enough && (omegaHold ? stuck : declining || stuck)) {
       if (performPrestige(s, l.id)) {
         st.prestiges[l.id] = (st.prestiges[l.id] ?? 0) + 1;
         for (const k of Object.keys(st.peak)) {

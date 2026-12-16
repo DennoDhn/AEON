@@ -12,7 +12,7 @@ import { getMods, markDirty } from './modifiers';
 import { emptyLayerRecord, pushLog, zeroRes, type GameState } from './state';
 
 /** Omega threshold: Existenzenergie needed to perform Infinity. */
-export const INFINITY_LIMIT = Big.raw(1, 40);
+export const INFINITY_LIMIT = Big.raw(1, 18);
 /** Head-start upgrades can never skip past this era. */
 const START_ERA_CAP = 10;
 

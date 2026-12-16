@@ -61,11 +61,11 @@ export const RESOURCES: ResourceDef[] = [
   { id: 'fragments', name: 'Dimensionsfragmente', short: 'DF', era: 10, lv: 72, color: '#b16dff', icon: '⬡', desc: 'Splitter angrenzender Realitätsebenen.' },
   { id: 'void', name: 'Leerenessenz', short: 'LE', era: 10, lv: 75, color: '#5a4b8f', icon: '◌', desc: 'Substanz des Raums zwischen Dimensionen.' },
   // Era 11 — Multiverse Engineering
-  { id: 'essence', name: 'Kosmische Essenz', short: 'KE', era: 11, lv: 90, color: '#ffa6f2', icon: '✵', desc: 'Destillat ganzer Universen.' },
-  { id: 'seeds', name: 'Universumssamen', short: 'US', era: 11, lv: 94, color: '#fff3b0', icon: '❋', desc: 'Kompakte Startbedingungen neuer Universen.' },
+  { id: 'essence', name: 'Kosmische Essenz', short: 'KE', era: 11, lv: 105, color: '#ffa6f2', icon: '✵', desc: 'Destillat ganzer Universen.' },
+  { id: 'seeds', name: 'Universumssamen', short: 'US', era: 11, lv: 109, color: '#fff3b0', icon: '❋', desc: 'Kompakte Startbedingungen neuer Universen.' },
   // Era 12 — Beyond Infinity
-  { id: 'reality', name: 'Realitätsfragmente', short: 'RF', era: 12, lv: 110, color: '#ffffff', icon: '◇', desc: 'Bruchstücke der Wirklichkeit selbst.' },
-  { id: 'existence', name: 'Existenzenergie', short: 'EE', era: 12, lv: 114, color: '#ffd700', icon: '∞', desc: 'Die Energie, aus der Dasein entsteht. Erreicht sie 1e40 (Omega-Schwelle), wird Infinity möglich.' },
+  { id: 'reality', name: 'Realitätsfragmente', short: 'RF', era: 12, lv: 143, color: '#ffffff', icon: '◇', desc: 'Bruchstücke der Wirklichkeit selbst.' },
+  { id: 'existence', name: 'Existenzenergie', short: 'EE', era: 12, lv: 147, color: '#ffd700', icon: '∞', desc: 'Die Energie, aus der Dasein entsteht. Erreicht sie 1e18 (Omega-Schwelle), wird Infinity möglich.' },
   // Meta currencies (prestige)
   { id: 'echoes', name: 'Echos', short: 'EC', era: 2, lv: 0, color: '#4fd8ff', icon: '↺', desc: 'Nachhall vergangener Durchläufe (Rebirth).', meta: true },
   { id: 'sparks', name: 'Aszendenzfunken', short: 'AF', era: 5, lv: 0, color: '#ffcf6b', icon: '✶', desc: 'Kristallisierte Transzendenz (Ascension).', meta: true },

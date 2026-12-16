@@ -7,9 +7,9 @@ Jedes Zeitalter beginnt bei einer log10-Wertskala:
 
 | Zeitalter | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Skala | 1 | 4 | 8 | 13 | 19 | 27 | 37 | 49 | 63 | 79 | 97 | 117 |
+| Skala | 1 | 4 | 8 | 13 | 19 | 27 | 37 | 49 | 63 | 79 | 112 | 150 |
 
-- Die Abstände wachsen von 3 auf 20 Größenordnungen.
+- Die Abstände wachsen von 3 auf 16 Größenordnungen. Danach springen sie auf 33 und 38: Ab Zeitalter 10 ist Reality Reset verfügbar, und dessen Multiplikator würde kleinere Lücken sofort überspringen.
 - Jede Ressource hat einen Wertpegel `lv`, also log10 des Werts einer Einheit.
 - Zeitalterschwellen fordern für jede gelistete Ressource `10^(nächste Skala + 0.5 − lv)` Einheiten.
 
@@ -34,7 +34,7 @@ Kosten und Erträge werden aus `ECON` (`src/content/buildings.ts`) erzeugt:
 | Ascension | 20 | 2 | 1.75 | 0.5 |
 | Singularity | 60 | 4 | 1.5 | 0.6 |
 | Reality | 79 | 5 | 1.5 | 0.7 |
-| Infinity | 154 (Existenz ≥ 1e40) | 6 | 1.25 | 1.0 |
+| Infinity | 165 (Existenz ≥ 1e18) | 6 | 1.25 | 1.0 |
 
 - **Querverstärkung:** Jede höhere Ebene verstärkt den Gewinn der Ebene darunter mit (1+Währung)^0.1. IP verstärkt alle Ebenen mit ^0.15.
 - **Upgrade-Kosten:** `Basis · g^(Stufe · (1 + Stufe/12))`, also überlinear. Damit sättigen die Produktions-Upgrades.
@@ -76,16 +76,28 @@ Abwesenheiten werden wie im Spiel nur mit Automatisierung simuliert. Der Bericht
    - passive Exponenten, Querverstärkung und Gewinnpotenzen gesenkt
    - überlineare Upgrade-Kosten
 4. **Herausforderungen zu lohnend.** Alle Belohnungen zusammen ergaben etwa 10^6. Lösung: Belohnungen halbiert (im Logarithmus) und Zielzeitalter von 3/5/7 auf 4/6/8 angehoben. Außerdem kann man Herausforderungen jetzt explizit abbrechen; vorher war das ohne Echo-Gewinn nicht möglich.
-5. **Zeitsprung zu stark.** Er wirkte etwa 6× schneller. Lösung: Abklingzeit 30 min, Wirkung höchstens 2 h.
+5. **Zeitalter 11 wurde übersprungen.** Zeitalter 11 und 12 wurden im selben Moment erreicht, Gebäude aus Zeitalter 11 nie gekauft. Ursache: Der Multiplikatorsprung durch Reality Reset ist größer als die Lücke von 20 Größenordnungen. Lösung: Lücken 10→11 und 11→12 auf 33 und 38 vergrößert.
+6. **Idle-Stillstand in Zeitalter 9.** Das Daten-Labor wurde vom Aushungerungsschutz blockiert, weil ein anderer Umwandler die Antimaterie verbrauchte. Lösung: Umwandler, die eine fehlende Zielressource liefern (`feedsGoal`), sind vom Schutz ausgenommen.
+7. **Zeitsprung zu stark.** Er wirkte etwa 6× schneller. Lösung: Abklingzeit 30 min, Wirkung höchstens 2 h.
 
 ### Aktuelle Kurve
 
-Grundlage ist ein Lauf des Simulators nach den Anpassungen. Die vollständigen Zahlen stehen im Bericht.
+Grundlage ist `reports/balance-report.md` (volle Matrix, ein Seed je Konfiguration; die Werte streuen mit dem Seed spürbar).
 
-- **active** (perfekt, ununterbrochen): Zeitalter 5 nach ~1 h, Zeitalter 9 nach ~9 h, Zeitalter 12 nach ~1 Tag, erstes Infinity nach ~1–4 Tagen (je nach Seed und Strategie). Für einen Menschen mit einigen Stunden aktiver Spielzeit pro Tag entspricht das grob 1–3 Wochen bis Infinity.
-- **casual:** Zeitalter 8 nach ~20 h, Singularity innerhalb der ersten Woche.
-- **idle:** Zeitalter 8 nach ~5 Tagen, erste Rebirths in den ersten Tagen.
-- **Ohne Prestige** stagniert ein Lauf in Zeitalter 6. Das ist gewollt: Ab hier sind die Prestige-Ebenen der Weg nach vorn.
+| Spielertyp | Zeitalter 5 | Singularity (Z9) | Zeitalter 11 | Zeitalter 12 | Erstes Infinity |
+|---|---|---|---|---|---|
+| active (24/7, perfekt) | ~1–1.7 h | ~6.5 h | ~1–2.3 d | ~3–4 d | 7–30 d (19 Infinities bis Tag 30) |
+| casual (~2.5 h/Tag aktiv) | ~5–9 h | ~2 d | ~8–10 d | ~13–16 d | ~3–4 Wochen (3 bis Tag 30, 18 bis Tag 90) |
+| idle (5 min alle 8 h, klickt nie) | ~1.7 d | ~8.5 d | ~47–49 d | ~58–78 d | ~2–3 Monate (17 bis Tag 365) |
+
+Einordnung:
+
+- **Frühe Zeitalter 1–5** dauern Minuten bis Stunden. Das soll schnell Erfolgserlebnisse liefern.
+- **Mittelspiel ab Zeitalter 6** wird mit Rebirth und Ascension geöffnet.
+- **Zeitalter 10** ist die große Wand der Reality-Reset-Phase. Gelegenheitsspieler verbringen hier rund eine Woche.
+- **Zeitalter 12 und Infinity** sind ein Ziel über Wochen bis Monate. Danach geht es mit jeder Infinity schneller.
+- **Ohne Prestige** bleibt ein Lauf in Zeitalter 6 stehen. Das ist gewollt: Ab hier sind die Prestige-Ebenen der Weg nach vorn.
+- **Online gegen offline:** Für Produktionsressourcen weichen die beiden Simulationen um 0.002–0.2 log10 ab. Energie ist ein Puffer, den der Autokäufer laufend ausgibt, deshalb kann ihr Momentanbestand am Ende stärker abweichen (im Bericht 1.4 log10). Für den Fortschritt spielt das keine Rolle.
 
 ### Stellschrauben bei weiterem Tuning
 
