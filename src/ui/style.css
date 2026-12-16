@@ -257,3 +257,4 @@ table.t td.n { font-family: var(--mono); text-align: right; }
   .era-name strong { display: block; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .era-name small { display: none; }
 }
+.world-fade { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: #000; z-index: 1; }

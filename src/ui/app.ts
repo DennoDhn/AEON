@@ -33,16 +33,9 @@ import { AchievementsPanel } from './panels/achievements';
 import { StatsPanel } from './panels/stats';
 import { ArchivePanel } from './panels/archive';
 import { DevPanel } from './panels/dev';
+import type { World } from '../render/world';
 
-export interface WorldApi {
-  layer: number;
-  manual: boolean;
-  setLayer(i: number, manual?: boolean): void;
-  pulse(): void;
-  fps: number;
-  frameMs: number;
-  info(): Record<string, string | number>;
-}
+export type WorldApi = World;
 export interface AudioApi {
   unlock(): void;
   play(id: SfxId): void;
@@ -52,16 +45,6 @@ export interface AudioApi {
 }
 export type SfxId = 'click' | 'pulse' | 'buy' | 'buyBig' | 'research' | 'era' | 'prestige' | 'error' | 'event' | 'toggle' | 'achievement' | 'open' | 'close' | 'discharge' | 'launch';
 
-export const LAYER_DEFS: { name: string; icon: string; minEra: number }[] = [
-  { name: 'Maschinen', icon: '⚙', minEra: 1 },
-  { name: 'Industrie', icon: '🏭', minEra: 2 },
-  { name: 'Planet', icon: '◍', minEra: 4 },
-  { name: 'Orbit', icon: '🛰', minEra: 5 },
-  { name: 'Sternensystem', icon: '☀', minEra: 6 },
-  { name: 'Galaxis', icon: '✺', minEra: 7 },
-  { name: 'Universum', icon: '❂', minEra: 10 },
-  { name: 'Multiversum', icon: '◌', minEra: 11 },
-];
 
 export class App {
   root: HTMLElement;
@@ -136,8 +119,11 @@ export class App {
     this.testFlag = h('div', { class: 'test-flag', style: 'display:none' }, 'Testprofil');
     this.goalEl = h('div', { class: 'goal' });
     this.layersEl = h('div', { class: 'layers' });
-    LAYER_DEFS.forEach((l, i) => {
-      const b = h('button', { 'aria-label': l.name, onclick: () => { this.world?.setLayer(i, true); this.zoomSeen.add(i); if (this.zoomSeen.size >= LAYER_DEFS.length) this.game.state.secrets.zoom = 1; this.audio.play('toggle'); } }, l.icon, h('span', null, l.name));
+    ERAS.forEach((era, i) => {
+      const b = h('button', { 'aria-label': `Welt: ${era.name}`, onclick: () => {
+        if (i + 1 === this.game.state.era) this.world?.followEra(); else this.world?.showEra(i + 1, true);
+        this.zoomSeen.add(i); if (this.zoomSeen.size >= 8) this.game.state.secrets.zoom = 1; this.audio.play('toggle');
+      } }, String(i + 1), h('span', null, era.name));
       this.layersEl.append(b);
     });
     this.actionsEl = h('div', { class: 'actions' });
@@ -281,9 +267,8 @@ export class App {
     this.updateGoal();
     // layers
     this.layersEl.querySelectorAll('button').forEach((b, i) => {
-      const def = LAYER_DEFS[i]!;
-      (b as HTMLButtonElement).disabled = s.stats.maxEra < def.minEra;
-      b.classList.toggle('on', this.world?.layer === i);
+      (b as HTMLButtonElement).disabled = s.stats.maxEra < i + 1;
+      b.classList.toggle('on', this.world?.view === i + 1);
     });
     // abilities
     this.actionsEl.querySelectorAll<HTMLElement>('.ability').forEach((b) => {
@@ -468,9 +453,7 @@ export class App {
     const el = h('div', { class: 'era-flash' }, h('div', null, h('p', null, `Zeitalter ${era}`), h('h1', null, e.name.toUpperCase()), h('p', null, e.subtitle)));
     document.body.append(el);
     setTimeout(() => el.remove(), 4100);
-    if (this.world && !this.world.manual) {
-      this.world.setLayer(e.layer);
-    }
+    if (this.world && !this.world.manual) void this.world.playEvolution(era);
   }
 
   showEraInfo(): void {

@@ -2,7 +2,7 @@
 import type { Notation } from '../core/bignum';
 import { settings as fmtSettings } from './dom';
 
-export type Quality = 'auto' | 'low' | 'medium' | 'high' | 'ultra';
+export type Quality = 'auto' | 'eco' | 'low' | 'medium' | 'high' | 'ultra' | 'cinematic';
 
 export interface Prefs {
   notation: Notation;

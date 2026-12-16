@@ -5,7 +5,7 @@
  */
 import './ui/style.css';
 import { Game } from './game';
-import { App, type WorldApi } from './ui/app';
+import { App } from './ui/app';
 import { AudioEngine } from './audio/engine';
 import { savePrefs } from './ui/prefs';
 import { requestPersistence } from './save/storage';
@@ -38,19 +38,14 @@ async function loadWorld(game: Game, app: App): Promise<void> {
   try {
     const mod = await import('./render/world');
     if (!mod.webglAvailable()) throw new Error('WebGL nicht verfügbar');
-    const world = new mod.World(canvas, () => game.state);
-    app.world = world as WorldApi;
-    world.setLayer(Math.min(7, Math.max(0, eraLayer(game.state.era))));
+    const world = new mod.World(canvas, () => game.state, () => game.rates.valueRate.log10());
+    app.world = world;
     world.start();
   } catch (e) {
     game.error(e);
     canvas.style.background = 'radial-gradient(ellipse at 50% 40%, #0d1a33, #03050a 70%)';
     game.toast('3D-Darstellung nicht verfügbar – das Spiel läuft ohne Grafik weiter.', 'warn');
   }
-}
-
-function eraLayer(era: number): number {
-  return [0, 0, 1, 1, 2, 3, 4, 5, 5, 5, 6, 7, 7][era] ?? 0;
 }
 
 function hideBoot(): void {

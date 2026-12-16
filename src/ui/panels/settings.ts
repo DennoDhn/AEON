@@ -63,7 +63,7 @@ export class SettingsPanel extends Panel {
     const res = h('input', { type: 'range', min: '0.5', max: '1', step: '0.05', value: String(prefs.resolution) });
     res.addEventListener('change', () => { prefs.resolution = Number(res.value); savePrefs(); });
     this.section('Grafik',
-      this.row('Qualität', seg<Quality>([['auto', 'Auto'], ['low', 'Niedrig'], ['medium', 'Mittel'], ['high', 'Hoch'], ['ultra', 'Ultra']], prefs.quality, (v) => { prefs.quality = v; savePrefs(); }), 'Auto passt sich an die gemessene Bildrate an'),
+      this.row('Qualität', seg<Quality>([['auto', 'Auto'], ['eco', 'Eco'], ['low', 'Niedrig'], ['medium', 'Mittel'], ['high', 'Hoch'], ['ultra', 'Ultra'], ['cinematic', 'Kino']], prefs.quality, (v) => { prefs.quality = v; savePrefs(); this.app.world?.setQuality(v); }), 'Auto passt sich an die gemessene Bildrate an'),
       this.row('Auflösung', res, 'Renderauflösung relativ zum Bildschirm'),
       this.row('Bildraten-Limit', seg<number>([[30, '30'], [60, '60'], [0, 'Max']], prefs.fpsCap, (v) => { prefs.fpsCap = v as 0 | 30 | 60; savePrefs(); })),
       this.row('Energiesparmodus', toggle(prefs.powerSave, (v) => { prefs.powerSave = v; savePrefs(); }), '30 FPS, keine Nachbearbeitung, weniger Partikel'));
