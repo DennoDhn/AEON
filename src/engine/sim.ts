@@ -66,12 +66,15 @@ export function tick(s: GameState, dt: number, opts: TickOptions = {}): void {
   if (!a) { a = { auto: 0, ach: 0 }; acc.set(s, a); }
   a.auto += dt;
   a.ach += dt;
+  // fixed 1 s cadence independent of the step size (carry the remainder;
+  // steps longer than 1 s run automation once per step)
   if (opts.automation !== false && a.auto >= 1) {
-    a.auto = 0;
+    a.auto = a.auto >= 2 ? 0 : a.auto - 1;
+    s.stats.automationRuns = (s.stats.automationRuns ?? 0) + 1;
     tickAutomation(s, { useAbility: (id) => useAbility(s, id) }, opts.reports?.auto);
   }
   if (a.ach >= 2) {
-    a.ach = 0;
+    a.ach = a.ach >= 4 ? 0 : a.ach - 2;
     const fresh = checkAchievements(s, opts.now);
     opts.reports?.achievements.push(...fresh);
   }

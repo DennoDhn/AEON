@@ -90,11 +90,23 @@ function offlineCheck(): string[] {
   const t0 = Date.now();
   for (let i = 0; i < 3600; i++) simulateOffline(b, 1, { maxSteps: 2 });
   const sum = simulateOffline(c, 3600);
+  const cnt = (s: GameState) => Object.values(s.buildings).reduce((a, n) => a + n, 0);
+  const row = (name: string, x: string, y: string, d: string) => lines.push(`| ${name} | ${x} | ${y} | ${d} |`);
+  row('Gebäude gesamt', String(cnt(b)), String(cnt(c)), `${(Math.abs(cnt(b) - cnt(c)) / Math.max(1, cnt(b)) * 100).toFixed(2)} %`);
+  row('Techs', String(Object.keys(b.techs).length), String(Object.keys(c.techs).length), '');
+  row('Zeitalter', String(b.era), String(c.era), '');
+  const vb = computeRates(b, 1).valueRate, vc = computeRates(c, 1).valueRate;
+  row('Wertrate (log10)', vb.log10().toFixed(3), vc.log10().toFixed(3), Math.abs(vb.log10() - vc.log10()).toFixed(4));
   for (const r of ['energy', 'matter', 'data', 'metal']) {
-    const x = b.res[r]!, y = c.res[r]!;
-    const rel = x.isZero() && y.isZero() ? 0 : Math.abs(x.log10() - y.log10());
-    lines.push(`| ${r} | ${formatBig(x)} | ${formatBig(y)} | ${rel.toFixed(3)} |`);
+    const x = b.allTotal[r]!, y = c.allTotal[r]!;
+    row(`${r}: produziert gesamt`, formatBig(x), formatBig(y), Math.abs(x.log10() - y.log10()).toFixed(4));
+    const pb = computeRates(b, 1).prod[r], pc = computeRates(c, 1).prod[r];
+    if (pb && pc) row(`${r}: Produktion/s`, formatBig(pb), formatBig(pc), Math.abs(pb.log10() - pc.log10()).toFixed(4));
+    row(`${r}: Bestand (Momentaufnahme)`, formatBig(b.res[r]!), formatBig(c.res[r]!), '(Sägezahn, s. u.)');
   }
+  lines.push('', 'Der *Bestand* ist kein Kapazitätsmaß: Der Autokäufer gibt Ressourcen in Schüben aus, der Bestand ist daher ein Sägezahn,',
+    'dessen Wert vom Messzeitpunkt relativ zum letzten Kauf abhängt (die frühere „Faktor-27-Abweichung“ bei Energie). Maßgeblich sind',
+    'Gebäude, Techs, Wertrate, Produktion/s und Gesamtproduktion; diese sind per Regressionstest auf < 1 % bzw. Δlog10 < 0.02 abgesichert.');
   lines.push(`\nOffline-Engine: ${sum.steps} Schritte, ${sum.wallMs.toFixed(0)} ms für 1 h (Referenz ${Date.now() - t0} ms).`);
   return lines;
 }
@@ -115,6 +127,12 @@ function extremeCheck(): string[] {
 }
 
 const args = process.argv.slice(2);
+
+// Quick mode: only the online/offline comparison.
+if (args[0] === '--offline') {
+  console.log(offlineCheck().join('\n'));
+  process.exit(0);
+}
 
 // Child mode: run one configuration and print the result as JSON.
 if (args[0] === '--one') {
@@ -182,7 +200,7 @@ md.push('', '## Nie gekaufte Gebäude (über alle Läufe)', '', never.length ? n
 md.push('', '## Zustandsprüfungen', '');
 const allIssues = results.flatMap((r) => r.issues.map((i) => `${r.bot}/${r.horizon}: ${i}`));
 md.push(allIssues.length ? allIssues.map((i) => `- ${i}`).join('\n') : 'Alle Läufe: keine NaN-, Infinity- oder Negativwerte, Save-Roundtrip identisch.');
-md.push('', '## Online- vs. Offline-Simulation (1 h, gleicher Startzustand)', '', '| Ressource | 3600 Einzelschritte | Offline-Engine | Δ log10 |', '|---|---|---|---|', ...offlineCheck());
+md.push('', '## Online- vs. Offline-Simulation (1 h, gleicher Startzustand)', '', '| Kennzahl | 3600 Einzelschritte | Offline-Engine | Abweichung |', '|---|---|---|---|', ...offlineCheck());
 md.push('', '## Extremwerte', '', ...extremeCheck().map((l) => `- ${l}`));
 mkdirSync('reports', { recursive: true });
 writeFileSync('reports/balance-report.md', md.join('\n') + '\n');

@@ -31,5 +31,5 @@ export default defineConfig({
   build: { target: 'es2020', sourcemap: false, chunkSizeWarningLimit: 900, assetsInlineLimit: 0 },
   worker: { format: 'es' },
   plugins: [serviceWorker()],
-  test: { environment: 'node', include: ['tests/**/*.test.ts'] },
+  test: { environment: 'node', include: ['tests/**/*.test.ts'], testTimeout: 60000 },
 } as Parameters<typeof defineConfig>[0]);

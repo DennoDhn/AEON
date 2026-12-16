@@ -157,6 +157,36 @@ describe('simulation', () => {
       if (Number.isFinite(a)) expect(Math.abs(a - b), r).toBeLessThan(0.1);
     }
   });
+  it('offline ≈ online with active autobuyer: capacity metrics agree (regression)', () => {
+    // Stock of a resource the autobuyer keeps spending (energy) is a sawtooth and
+    // depends on when the last purchase happened; production capacity must agree.
+    const base = createState(9, 0);
+    runBot(base, BOTS.active, 1800, 3);
+    const online = deserialize(serialize(base));
+    const offline = deserialize(serialize(base));
+    for (let i = 0; i < 3600; i++) simulateOffline(online, 1, { maxSteps: 2 });
+    simulateOffline(offline, 3600);
+    const count = (s: typeof base) => Object.values(s.buildings).reduce((a, b) => a + b, 0);
+    expect(Math.abs(count(online) - count(offline)) / count(online)).toBeLessThan(0.01);
+    expect(Object.keys(online.techs).length).toBe(Object.keys(offline.techs).length);
+    expect(online.era).toBe(offline.era);
+    const v1 = computeRates(online, 1).valueRate.log10(), v2 = computeRates(offline, 1).valueRate.log10();
+    expect(Math.abs(v1 - v2)).toBeLessThan(0.02);
+    for (const r of ['energy', 'matter', 'data', 'metal']) {
+      expect(Math.abs(online.allTotal[r]!.log10() - offline.allTotal[r]!.log10()), r).toBeLessThan(0.02);
+    }
+  });
+  it('automation runs at a 1 s cadence independent of the step size', () => {
+    const count = (dt: number) => {
+      const s = createState(5, 0);
+      let runs = 0;
+      for (let t = 0; t < 60; t += dt) { const before = s.stats.automationRuns ?? 0; tick(s, dt); runs += (s.stats.automationRuns ?? 0) - before; }
+      return runs;
+    };
+    expect(count(0.5)).toBe(60);
+    expect(Math.abs(count(0.7) - 60)).toBeLessThanOrEqual(1);
+    expect(Math.abs(count(0.3) - 60)).toBeLessThanOrEqual(1);
+  });
   it('long offline (30 days) stays finite and fast', () => {
     const s = createState(3);
     runBot(s, BOTS.active, 3600, 3);

@@ -97,7 +97,13 @@ Einordnung:
 - **Zeitalter 10** ist die große Wand der Reality-Reset-Phase. Gelegenheitsspieler verbringen hier rund eine Woche.
 - **Zeitalter 12 und Infinity** sind ein Ziel über Wochen bis Monate. Danach geht es mit jeder Infinity schneller.
 - **Ohne Prestige** bleibt ein Lauf in Zeitalter 6 stehen. Das ist gewollt: Ab hier sind die Prestige-Ebenen der Weg nach vorn.
-- **Online gegen offline:** Für Produktionsressourcen weichen die beiden Simulationen um 0.002–0.2 log10 ab. Energie ist ein Puffer, den der Autokäufer laufend ausgibt, deshalb kann ihr Momentanbestand am Ende stärker abweichen (im Bericht 1.4 log10). Für den Fortschritt spielt das keine Rolle.
+- **Online gegen offline (Ursachenanalyse Phase II):** Die dokumentierte Abweichung „Energie ×27“ war kein Ökonomiefehler, sondern ein Messartefakt. Im selben Lauf stimmen Gebäudezahl (3106 gegen 3107), Techs (115/115), Wertrate (Δlog10 0.004), Produktion/s und Gesamtproduktion (Δlog10 < 0.006) überein. Der Energie*bestand* ist ein Sägezahn: Der Autokäufer gibt ihn in Schüben aus. Online lagen zum Messzeitpunkt 66 s Produktion seit dem letzten Kauf auf dem Konto (614B), offline nur 2.4 s (22.7B).
+  - Geprüft wurden Schrittweiten (Offline-Schrittplan 0.5–3.35 s), Autokäufe, Caps, Verbrauch, Prioritäten, Reihenfolge, Ereignisse, Forschungsabschluss und Zustandsübergänge.
+  - Dabei kam ein echter, kleiner Fehler heraus: Der Automatisierungs-Akkumulator wurde auf 0 zurückgesetzt statt um 1 s verringert. Die Automatisierung lief damit je nach Schrittweite seltener als einmal pro Sekunde (bei 0.7-s-Schritten nur alle 1.4 s). Das ist behoben (Rest wird übertragen, ebenso bei der Erfolgsprüfung).
+  - Danach liegt der Energiebestand bei 614B online gegen 688B offline.
+  - Regressionstests in `tests/engine.test.ts`: „offline ≈ online with active autobuyer“ (Kapazitätsmaße < 1 % bzw. Δlog10 < 0.02) und „automation runs at a 1 s cadence independent of the step size“.
+  - Der Bericht zeigt jetzt Kapazitätsmaße statt nur Momentanbeständen (`npm run balance -- --offline` für den Schnellvergleich).
+  - Kurven und Balancing-Werte wurden nicht verändert.
 
 ### Stellschrauben bei weiterem Tuning
 

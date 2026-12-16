@@ -72,14 +72,30 @@ Alle Läufe: keine NaN-, Infinity- oder Negativwerte, Save-Roundtrip identisch.
 
 ## Online- vs. Offline-Simulation (1 h, gleicher Startzustand)
 
-| Ressource | 3600 Einzelschritte | Offline-Engine | Δ log10 |
+| Kennzahl | 3600 Einzelschritte | Offline-Engine | Abweichung |
 |---|---|---|---|
-| energy | 614B | 22.73B | 1.431 |
-| matter | 4.03B | 3.06B | 0.121 |
-| data | 26.17Qa | 26.26Qa | 0.002 |
-| metal | 158B | 251B | 0.201 |
+| Gebäude gesamt | 3106 | 3107 | 0.03 % |
+| Techs | 115 | 115 |  |
+| Zeitalter | 3 | 3 |  |
+| Wertrate (log10) | 14.329 | 14.333 | 0.0042 |
+| energy: produziert gesamt | 35.75T | 35.83T | 0.0009 |
+| energy: Produktion/s | 9.27B | 9.27B | 0.0000 |
+| energy: Bestand (Momentaufnahme) | 614B | 688B | (Sägezahn, s. u.) |
+| matter: produziert gesamt | 4.63T | 4.69T | 0.0055 |
+| matter: Produktion/s | 1.91B | 1.91B | 0.0000 |
+| matter: Bestand (Momentaufnahme) | 4.03B | 63.21B | (Sägezahn, s. u.) |
+| data: produziert gesamt | 17.6Qa | 17.66Qa | 0.0014 |
+| data: Produktion/s | 10.28T | 10.38T | 0.0042 |
+| data: Bestand (Momentaufnahme) | 26.17Qa | 26.24Qa | (Sägezahn, s. u.) |
+| metal: produziert gesamt | 35.02T | 35.15T | 0.0016 |
+| metal: Produktion/s | 12.35B | 12.35B | 0.0000 |
+| metal: Bestand (Momentaufnahme) | 158B | 291B | (Sägezahn, s. u.) |
 
-Offline-Engine: 2400 Schritte, 695 ms für 1 h (Referenz 2205 ms).
+Der *Bestand* ist kein Kapazitätsmaß: Der Autokäufer gibt Ressourcen in Schüben aus, der Bestand ist daher ein Sägezahn,
+dessen Wert vom Messzeitpunkt relativ zum letzten Kauf abhängt (die frühere „Faktor-27-Abweichung“ bei Energie). Maßgeblich sind
+Gebäude, Techs, Wertrate, Produktion/s und Gesamtproduktion; diese sind per Regressionstest auf < 1 % bzw. Δlog10 < 0.02 abgesichert.
+
+Offline-Engine: 2400 Schritte, 660 ms für 1 h (Referenz 2004 ms).
 
 ## Extremwerte
 

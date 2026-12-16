@@ -120,6 +120,8 @@ export interface GameState {
   exp: { discovered: number[]; nextIndex: number; active: ExpeditionRun[]; done: number; colonized: number[] };
   stats: {
     clicks: number;
+    /** automation cycles executed (diagnostics) */
+    automationRuns?: number;
     bought: number;
     researched: number;
     maxEra: number;
