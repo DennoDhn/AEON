@@ -65,6 +65,7 @@ export class SettingsPanel extends Panel {
     const res = h('input', { type: 'range', min: '0.5', max: '1', step: '0.05', value: String(prefs.resolution) });
     res.addEventListener('change', () => { prefs.resolution = Number(res.value); savePrefs(); });
     this.section('Grafik',
+      this.row('Weltdarstellung', seg<'auto' | '2d'>([['auto', '3D (wenn möglich)'], ['2d', '2D-Karte']], prefs.renderer, (v) => { prefs.renderer = v; savePrefs(); this.app.toast('Wird nach dem Neuladen der Seite wirksam.', 'info'); }), this.app.world?.kind === '2d' ? `Aktiv: 2D-Karte${(this.app.world as unknown as { reason?: string }).reason ? ` – ${(this.app.world as unknown as { reason?: string }).reason}` : ''}` : 'Die 2D-Karte läuft auf jedem Gerät und spart Akku'),
       this.row('Qualität', seg<Quality>([['auto', 'Auto'], ['eco', 'Eco'], ['low', 'Niedrig'], ['medium', 'Mittel'], ['high', 'Hoch'], ['ultra', 'Ultra'], ['cinematic', 'Kino']], prefs.quality, (v) => { prefs.quality = v; savePrefs(); this.app.world?.setQuality(v); }), 'Auto passt sich an die gemessene Bildrate an'),
       this.row('Auflösung', res, 'Renderauflösung relativ zum Bildschirm'),
       this.row('Bildraten-Limit', seg<number>([[30, '30'], [60, '60'], [0, 'Max']], prefs.fpsCap, (v) => { prefs.fpsCap = v as 0 | 30 | 60; savePrefs(); })),

@@ -215,9 +215,9 @@ export class DevPanel extends Panel {
   // ------------------------------------------------------------ graphics & world (render-only, never touches the save)
 
   private gfxTab(): void {
-    const w = this.app.world;
+    const w = this.app.world3d;
     this.el.append(h('p', { class: 'small muted' }, 'Alles in diesem Bereich wirkt nur auf die Darstellung – der Spielstand bleibt unverändert und wird nicht als Testprofil markiert.'));
-    if (!w) { this.el.append(h('p', { class: 'warn' }, 'Kein Renderer aktiv (WebGL nicht verfügbar).')); return; }
+    if (!w) { this.el.append(h('p', { class: 'warn' }, 'Kein 3D-Renderer aktiv (2D-Karte oder kein WebGL 2) – Grafikwerkzeuge stehen nur in der 3D-Welt zur Verfügung.')); return; }
     // world views (all 12, regardless of progress)
     this.el.append(h('div', { class: 'card' }, h('h3', null, 'Weltansichten'),
       h('div', { class: 'row wrap', style: 'gap:4px' }, ...ERAS.map((e) => this.btn(`${e.id} ${e.name}`, () => { w.showEra(e.id, true); this.invalidate(); }, w.view === e.id ? 'primary' : 'ghost'))),

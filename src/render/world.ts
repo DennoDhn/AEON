@@ -86,11 +86,19 @@ const FinishShader = {
 };
 
 export interface FxToggles { bloom: boolean; particles: boolean; post: boolean; lens: boolean; shadows: boolean }
-export type Arrival = 'flight' | 'evolution' | 'instant';
-export type Selection = { kind: 'building'; id: string; site: string } | { kind: 'node'; id: string };
-export interface Pin { id: string; x: number; y: number; vis: boolean; scale: number; n?: number }
+import type { Arrival, Pin, Selection, WorldView } from './api';
+export type { Arrival, Pin, Selection } from './api';
 
-export class World {
+export class World implements WorldView {
+  readonly kind = '3d' as const;
+  /** the renderer gave up (no WebGL 2, broken output, lost context): the app switches to the 2D map */
+  onFail: ((reason: string) => void) | null = null;
+  private failed = false;
+  private renderErrors = 0;
+  private healthAt = 0;
+  private healthBad = 0;
+  private lostAt = 0;
+  private floatOk = true;
   /** era of the scene being shown (look) */
   view = 1;
   /** atlas node being shown (site or aggregate map) */
@@ -159,8 +167,8 @@ export class World {
     this.fade = document.createElement('div');
     this.fade.className = 'world-fade';
     canvas.parentElement?.insertBefore(this.fade, canvas.nextSibling);
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; }, false);
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.rebuild(); }, false);
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.lostAt = performance.now(); }, false);
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.lostAt = 0; this.rebuild(); }, false);
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.last = performance.now(); });
     this.view = this.sceneEra(this.node);
@@ -348,6 +356,9 @@ export class World {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // post-processing renders into half-float targets: only where the GPU can render to them
+    const ex = this.renderer.extensions;
+    this.floatOk = ex.has('EXT_color_buffer_float') || ex.has('EXT_color_buffer_half_float');
     this.applyQuality();
   }
 
@@ -359,7 +370,7 @@ export class World {
     this.bloomPass = null;
     this.finish = null;
     this.renderPass = null;
-    if (c.post || c.bloom > 0) {
+    if (this.floatOk && (c.post || c.bloom > 0)) {
       this.composer = new EffectComposer(this.renderer);
       this.renderPass = new RenderPass(this.cur?.scene ?? new THREE.Scene(), this.camera);
       this.composer.addPass(this.renderPass);
@@ -505,8 +516,58 @@ export class World {
     if (a) this.rig.focus(a.p.clone().setY(a.p.y - a.h), Math.max(3, a.h));
   }
 
+  private fail(reason: string): void {
+    if (this.failed) return;
+    this.failed = true;
+    this.running = false;
+    try { this.cur?.dispose(); this.composer?.dispose(); this.renderer.dispose(); } catch { /* ignore */ }
+    this.canvas.style.display = 'none';
+    this.fade.remove();
+    this.onFail?.(reason);
+  }
+
+  /** Renders the current view into a tiny 8-bit target and checks that something is visible. */
+  private healthCheck(): boolean {
+    const sc = this.cur;
+    if (!sc) return true;
+    const rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.UnsignedByteType });
+    const buf = new Uint8Array(16 * 16 * 4);
+    try {
+      this.renderer.setRenderTarget(rt);
+      this.renderer.render(sc.scene, this.camera);
+      this.renderer.readRenderTargetPixels(rt, 0, 0, 16, 16, buf);
+    } finally {
+      this.renderer.setRenderTarget(null);
+      rt.dispose();
+    }
+    let sum = 0;
+    for (let i = 0; i < buf.length; i += 4) sum += buf[i]! + buf[i + 1]! + buf[i + 2]!;
+    return sum > 0;
+  }
+
   private frame(now: number): void {
-    if (this.lost || document.hidden) { this.last = now; return; }
+    if (this.failed) return;
+    if (this.lost) { if (this.lostAt && now - this.lostAt > 5000) this.fail('Der Grafikkontext ging verloren und wurde nicht wiederhergestellt.'); this.last = now; return; }
+    if (document.hidden) { this.last = now; return; }
+    try { this.frameInner(now); this.renderErrors = 0; } catch (e) {
+      console.error(e);
+      if (++this.renderErrors >= 3) {
+        if (this.composer) { this.floatOk = false; this.applyQuality(); this.renderErrors = 0; }
+        else this.fail(`Darstellungsfehler: ${(e as Error)?.message ?? e}`);
+      }
+    }
+    // output check: a few seconds after start and after every quality step down
+    if (this.cur && !this.pending && now - this.healthAt > (this.healthBad ? 1500 : 4000) && this.healthAt >= 0) {
+      this.healthAt = now;
+      let ok = true;
+      try { ok = this.healthCheck(); } catch { ok = false; }
+      if (ok) this.healthAt = -1; // passed once: stop checking
+      else if (++this.healthBad === 1 && this.composer) { this.floatOk = false; this.applyQuality(); }
+      else if (this.healthBad >= 3) this.fail('Die 3D-Ausgabe blieb leer.');
+    }
+  }
+
+  private frameInner(now: number): void {
     const c = this.cfg();
     const cap = prefs.powerSave ? 30 : Math.min(c.fps, prefs.fpsCap || 120);
     if (cap && now - this.lastRender < 1000 / cap - 2) return;
@@ -594,12 +655,19 @@ export class World {
   }
 }
 
-/** Probe for WebGL support without creating the full renderer. */
+/** Probe for WebGL 2 (required by the 3D renderer) without creating the full renderer. */
 export function webglAvailable(): boolean {
+  return probeWebGL().ok;
+}
+
+export function probeWebGL(): { ok: boolean; reason: string } {
   try {
     const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch {
-    return false;
+    const gl = c.getContext('webgl2', { failIfMajorPerformanceCaveat: false });
+    if (gl) { gl.getExtension('WEBGL_lose_context')?.loseContext(); return { ok: true, reason: '' }; }
+    const g1 = c.getContext('webgl');
+    return { ok: false, reason: g1 ? 'Nur WebGL 1 verfügbar – die 3D-Welt benötigt WebGL 2.' : 'WebGL ist deaktiviert oder wird nicht unterstützt.' };
+  } catch (e) {
+    return { ok: false, reason: `WebGL-Prüfung fehlgeschlagen: ${(e as Error)?.message ?? e}` };
   }
 }

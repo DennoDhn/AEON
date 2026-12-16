@@ -14,7 +14,11 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('aeon-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    // keep the previous version's cache: pages still running old code can load their lazy chunks
+    caches.keys().then((keys) => {
+      const old = keys.filter((k) => k.startsWith('aeon-') && k !== CACHE);
+      return Promise.all(old.slice(0, -1).map((k) => caches.delete(k)));
+    }).then(() => self.clients.claim()),
   );
 });
 
@@ -26,7 +30,7 @@ self.addEventListener('fetch', (event) => {
   // navigation: network first (fresh index), fall back to cached shell offline
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).then((res) => {
+      fetch(req, { cache: 'no-cache' }).then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put('./', copy)).catch(() => undefined);
         return res;

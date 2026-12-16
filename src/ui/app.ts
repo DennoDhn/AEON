@@ -49,8 +49,9 @@ import { WorldUI } from './worldui';
 import { ancestors, LEVEL_NAMES, NODE_BY_ID, children } from '../content/atlas';
 import { horizon, isOpen, nodeOpenSites, primarySite, reachable } from '../engine/world';
 import type { World } from '../render/world';
+import type { WorldView } from '../render/api';
 
-export type WorldApi = World;
+export type WorldApi = WorldView;
 export interface AudioApi {
   unlock(): void;
   play(id: SfxId): void;
@@ -138,6 +139,8 @@ export class App {
   }
 
   get world(): WorldApi | null { return this._world; }
+  /** the WebGL world (dev tools that need the 3D camera, effects, screenshots) */
+  get world3d(): World | null { return this._world?.kind === '3d' ? (this._world as World) : null; }
   set world(w: WorldApi | null) {
     this._world = w;
     if (!w) return;

@@ -21,6 +21,8 @@ export interface Prefs {
   /** cinematic sequences: full, short title cards, or off */
   sequences: 'full' | 'short' | 'off';
   advisor: boolean;
+  /** world renderer: 3D where possible, or the 2D map */
+  renderer: 'auto' | '2d';
 }
 
 const DEFAULTS: Prefs = {
@@ -39,6 +41,7 @@ const DEFAULTS: Prefs = {
   devUnlocked: false,
   sequences: 'full',
   advisor: true,
+  renderer: 'auto',
 };
 
 function load(): Prefs {

@@ -9,7 +9,7 @@ import './ui/style.css';
 import { Game } from './game';
 import { App } from './ui/app';
 import { AudioEngine } from './audio/engine';
-import { savePrefs } from './ui/prefs';
+import { prefs, savePrefs } from './ui/prefs';
 import { requestPersistence } from './save/storage';
 
 async function main(): Promise<void> {
@@ -35,18 +35,62 @@ async function main(): Promise<void> {
   registerSW();
 }
 
+/** import a lazy chunk; after a deploy an old page may miss it: retry once, then offer a reload */
+async function importChunk<T>(f: () => Promise<T>): Promise<T> {
+  try { return await f(); } catch (e) {
+    await new Promise((r) => setTimeout(r, 1200));
+    try { return await f(); } catch {
+      if (!sessionStorage.getItem('aeon.chunkReload')) { sessionStorage.setItem('aeon.chunkReload', '1'); location.reload(); }
+      throw e;
+    }
+  }
+}
+
 async function loadWorld(game: Game, app: App): Promise<void> {
   const canvas = document.getElementById('world') as HTMLCanvasElement;
+  let reason = '';
+  if (prefs.renderer !== '2d') {
+    try {
+      const mod = await importChunk(() => import('./render/world'));
+      sessionStorage.removeItem('aeon.chunkReload');
+      const probe = mod.probeWebGL();
+      if (!probe.ok) throw new Error(probe.reason);
+      const world = new mod.World(canvas, () => game.state, () => game.rates.valueRate.log10(), () => game.rates);
+      world.onFail = (why) => {
+        game.error(new Error(`3D-Welt abgeschaltet: ${why}`));
+        game.toast('Die 3D-Darstellung funktioniert auf diesem Gerät nicht zuverlässig – die 2D-Karte übernimmt.', 'warn');
+        void loadFlat(game, app, canvas, why);
+      };
+      app.world = world;
+      world.start();
+      return;
+    } catch (e) {
+      reason = (e as Error)?.message ?? String(e);
+      console.warn('3D-Welt nicht verfügbar:', reason);
+    }
+  } else reason = 'In den Einstellungen gewählt';
+  await loadFlat(game, app, canvas, reason);
+  if (prefs.renderer !== '2d') game.toast('3D-Darstellung nicht verfügbar – die Welt wird als 2D-Karte gezeigt.', 'warn');
+}
+
+/** the 2D map on its own canvas (a canvas that held a WebGL context cannot switch to 2D) */
+async function loadFlat(game: Game, app: App, glCanvas: HTMLCanvasElement, reason: string): Promise<void> {
   try {
-    const mod = await import('./render/world');
-    if (!mod.webglAvailable()) throw new Error('WebGL nicht verfügbar');
-    const world = new mod.World(canvas, () => game.state, () => game.rates.valueRate.log10(), () => game.rates);
-    app.world = world;
-    world.start();
+    const { FlatWorld } = await importChunk(() => import('./render/flat'));
+    glCanvas.style.display = 'none';
+    const c = document.createElement('canvas');
+    c.id = 'world2d';
+    c.className = 'world2d';
+    glCanvas.parentElement?.insertBefore(c, glCanvas.nextSibling);
+    const fw = new FlatWorld(c, () => game.state, () => game.rates);
+    fw.reason = reason;
+    app.world?.stop();
+    app.world = fw;
+    fw.start();
   } catch (e) {
     game.error(e);
-    canvas.style.background = 'radial-gradient(ellipse at 50% 40%, #0d1a33, #03050a 70%)';
-    game.toast('3D-Darstellung nicht verfügbar – das Spiel läuft ohne Grafik weiter.', 'warn');
+    glCanvas.style.background = 'radial-gradient(ellipse at 50% 40%, #0d1a33, #03050a 70%)';
+    game.toast('Weltdarstellung nicht verfügbar – das Spiel läuft ohne Grafik weiter.', 'warn');
   }
 }
 
@@ -59,7 +103,17 @@ function hideBoot(): void {
 
 function registerSW(): void {
   if (!('serviceWorker' in navigator) || import.meta.env.DEV) return;
-  navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+    // look for a new version whenever the game comes back to the foreground
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void reg.update().catch(() => undefined); });
+  }).catch(() => undefined);
+  // a new version took over while this page runs old code: offer a reload (the save is kept)
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!had) return;
+    const w = window as unknown as { aeon?: { game?: Game } };
+    w.aeon?.game?.toast('Neue Version installiert – zum Aktualisieren die Seite neu laden.', 'info');
+  });
 }
 
 main().catch((e) => {
