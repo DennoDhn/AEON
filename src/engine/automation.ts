@@ -3,7 +3,7 @@
  * automatic prestige, projects and era advancement.
  */
 import { Big } from '../core/bignum';
-import { BUILDINGS, BLD_BY_ID } from '../content/buildings';
+import { BUILDINGS, BLD_BY_ID, type BuildingDef } from '../content/buildings';
 import { TECH_BY_ID } from '../content/techs';
 import { buildingCost, buyWithBudget, capOf, computeRates, isBuildingUnlocked, wouldStarve, type Rates } from './economy';
 import { getMods, hasFeature } from './modifiers';
@@ -113,6 +113,24 @@ export function goalTargets(s: GameState, rates: Rates): Record<string, Big> {
   return out;
 }
 
+/**
+ * True if `b` produces an era-goal resource that is still missing and would
+ * take long (> 30 min) to reach at the current net rate. Such buildings are
+ * worth buying even if they compete with other consumers for their inputs.
+ */
+export function feedsGoal(s: GameState, b: BuildingDef, rates: Rates): boolean {
+  const req = eraRequirements(s);
+  if (!req) return false;
+  for (const [r, need] of Object.entries(req)) {
+    if (b.prod[r] === undefined) continue;
+    const have = s.res[r] ?? Big.ZERO;
+    if (have.gte(need)) continue;
+    const net = rates.net[r] ?? Big.ZERO;
+    if (net.lte(0) || need.sub(have).div(net).gt(1800)) return true;
+  }
+  return false;
+}
+
 export function protectedGoalResources(s: GameState, rates: Rates): string[] {
   const out: string[] = [];
   for (const [r, need] of Object.entries(goalTargets(s, rates))) {
@@ -206,9 +224,10 @@ export function tickAutomation(s: GameState, hooks: AutoHooks = {}, rep: AutoRep
           if (rates.bottlenecks.includes(r) || (rates.net[r] ?? Big.ZERO).lte(0)) short = true;
         }
         // still allowed if it produces a bottlenecked resource itself
-        if (short && !relieves(b.id)) continue;
+        const goal = feedsGoal(s, b, rates);
+        if (short && !relieves(b.id) && !goal) continue;
         if (s.paused[b.id]) continue;
-        if (wouldStarve(s, b, rates)) continue;
+        if (!goal && wouldStarve(s, b, rates)) continue;
       }
       if (s.auto.smart && b.kind === 'storage') {
         const r = Object.keys(b.storage)[0]!;

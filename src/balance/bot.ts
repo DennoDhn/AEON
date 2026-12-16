@@ -13,9 +13,10 @@ import { buildingCost, buyBuilding, canAfford, computeRates, isBuildingUnlocked,
 import { launchExpedition } from '../engine/expeditions';
 import { resolveEvent } from '../engine/events';
 import { getMods, hasFeature } from '../engine/modifiers';
-import { buyUpgrade, isLayerUnlocked, performPrestige, prestigeGain, upgradeCost } from '../engine/prestige';
+import { abandonChallenge, buyUpgrade, canEnterChallenge, enterChallenge, isLayerUnlocked, performPrestige, prestigeGain, upgradeCost } from '../engine/prestige';
+import { CHALLENGE_BASES, CHALLENGE_GOALS } from '../content/challenges';
 import { advanceEra, availableTechs, canAdvanceEra, contributeProject, eraRequirements, projectRemaining, research, techCost } from '../engine/progression';
-import { goalTargets, protectedGoalResources } from '../engine/automation';
+import { feedsGoal, goalTargets, protectedGoalResources } from '../engine/automation';
 import { abilityReady, click, tick, useAbility } from '../engine/sim';
 import type { GameState } from '../engine/state';
 
@@ -59,10 +60,16 @@ export interface BotStats {
   lastProgress: number;
   errors: string[];
   peak: Record<string, number>;
+  challengesStarted: number;
+  challengesFailed: number;
+  challengeBlocked: Record<string, number>;
+  eraSeen: number;
+  lastEra: number;
+  lastChallenge: number;
 }
 
 export function newStats(): BotStats {
-  return { eraReached: { 1: 0 }, prestiges: {}, purchases: {}, techs: 0, longestStall: 0, lastProgress: 0, errors: [], peak: {} };
+  return { eraReached: { 1: 0 }, prestiges: {}, purchases: {}, techs: 0, longestStall: 0, lastProgress: 0, errors: [], peak: {}, challengesStarted: 0, challengesFailed: 0, challengeBlocked: {}, eraSeen: 0, lastEra: 0, lastChallenge: -Infinity };
 }
 
 function valueOf(s: GameState, cost: Record<string, Big>): number {
@@ -94,6 +101,7 @@ export function botAct(s: GameState, p: BotProfile, rng: Rng, st: BotStats): boo
       for (let i = 0; i < steps; i++) tick(s, secs / steps);
     });
   }
+  if (s.era !== st.eraSeen) { st.eraSeen = s.era; st.lastEra = s.time.played; }
   // era advance
   while (canAdvanceEra(s)) {
     advanceEra(s);
@@ -153,9 +161,10 @@ export function botAct(s: GameState, p: BotProfile, rng: Rng, st: BotStats): boo
       if (maxBuyable(s, b.id) < 1) continue;
       if (p.kind === 'industrialist' && b.kind === 'storage' && guard > 0) continue;
       // avoid converters whose inputs are bottlenecked (unless random bot)
-      if (p.kind !== 'random' && b.kind === 'converter' && Object.keys(b.cons).some((r) => rates.bottlenecks.includes(r)) && !Object.keys(b.prod).some((r) => rates.bottlenecks.includes(r))) continue;
+      const goal = b.kind === 'converter' && feedsGoal(s, b, rates);
+      if (p.kind !== 'random' && b.kind === 'converter' && !goal && Object.keys(b.cons).some((r) => rates.bottlenecks.includes(r)) && !Object.keys(b.prod).some((r) => rates.bottlenecks.includes(r))) continue;
       if (s.paused[b.id]) continue;
-      if (p.kind !== 'random' && wouldStarve(s, b, rates)) continue;
+      if (p.kind !== 'random' && !goal && wouldStarve(s, b, rates)) continue;
       if (b.kind === 'converter' && Object.keys(b.cons).some((r) => prot.has(r) && !Object.keys(b.prod).some((x) => x !== r && targets[x] !== undefined && (s.res[x] ?? Big.ZERO).lt(targets[x]!)))) continue;
       if (b.kind === 'storage') {
         const r = Object.keys(b.storage)[0]!;
@@ -196,7 +205,7 @@ export function botAct(s: GameState, p: BotProfile, rng: Rng, st: BotStats): boo
   // prestige: deepest layer first. Policy: track gain-per-second of the current
   // layer run and reset once it falls clearly below its peak (classic optimum).
   for (const l of [...LAYERS].sort((a, b) => b.order - a.order)) {
-    if (p.noPrestige || !isLayerUnlocked(s, l.id)) continue;
+    if (p.noPrestige || s.challenge.active || !isLayerUnlocked(s, l.id)) continue;
     const gain = prestigeGain(s, l.id);
     const have = s.res[l.currency] ?? Big.ZERO;
     const t = Math.max(1, s.time.layer[l.id]);
@@ -204,9 +213,11 @@ export function botAct(s: GameState, p: BotProfile, rng: Rng, st: BotStats): boo
     const peak = st.peak[l.id] ?? -Infinity;
     if (rate > peak) st.peak[l.id] = rate;
     const minRun = 120 * Math.pow(4, l.order - 1);
-    const enough = gain.gte(have.mul(p.prestigeFactor * 0.5).max(1));
+    // a run that has not reached a new era for 12 h is stuck: take the deepest reset available
+    const stuck = s.time.played - st.lastEra > 12 * 3600;
+    const enough = gain.gte(have.mul(stuck ? 0.25 : p.prestigeFactor * 0.5).max(1));
     const declining = Number.isFinite(peak) && rate < peak - Math.log10(1 / 0.8);
-    if (gain.gte(1) && t >= minRun && enough && declining) {
+    if (gain.gte(1) && t >= minRun && enough && (declining || stuck)) {
       if (performPrestige(s, l.id)) {
         st.prestiges[l.id] = (st.prestiges[l.id] ?? 0) + 1;
         for (const k of Object.keys(st.peak)) {
@@ -216,6 +227,24 @@ export function botAct(s: GameState, p: BotProfile, rng: Rng, st: BotStats): boo
         spendPrestige(s, l.id);
         progressed = true;
         break;
+      }
+    }
+  }
+  // challenges: committed bots attempt the easiest open tier once their best
+  // era clearly exceeds its goal; they give up after an hour and do not retry
+  // that tier for a day.
+  if (!p.noPrestige && p.kind !== 'idle' && p.kind !== 'random' && hasFeature(s, 'challenges')) {
+    if (s.challenge.active) {
+      if (s.time.run > 3600) {
+        st.challengeBlocked[`${s.challenge.active}:${s.challenge.tier}`] = s.time.played + 86400;
+        if (abandonChallenge(s)) st.challengesFailed++;
+      }
+    } else if (s.time.played - st.lastChallenge > 3600) {
+      for (const tier of CHALLENGE_GOALS.keys()) {
+        if (s.stats.maxEra < CHALLENGE_GOALS[tier]! + 2) break;
+        const c = CHALLENGE_BASES.find((x) => (s.challenge.completed[x.id] ?? 0) === tier && canEnterChallenge(s, x.id, tier)
+          && (st.challengeBlocked[`${x.id}:${tier}`] ?? 0) < s.time.played);
+        if (c && enterChallenge(s, c.id, tier)) { st.lastChallenge = s.time.played; st.challengesStarted++; progressed = true; break; }
       }
     }
   }

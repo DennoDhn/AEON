@@ -5,8 +5,12 @@
  *   npm run balance                 # default matrix
  *   npm run balance -- quick        # short matrix (CI)
  *   npm run balance -- active 30d   # single bot, single horizon
+ *   BALANCE_JOBS=2 npm run balance  # limit parallel child processes
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { BOTS, runBot, type BotKind, type BotStats } from '../src/balance/bot';
 import { Big, formatBig } from '../src/core/bignum';
 import { BUILDINGS } from '../src/content/buildings';
@@ -14,6 +18,8 @@ import { ERAS } from '../src/content/eras';
 import { LAYERS } from '../src/content/prestige';
 import { RESOURCES } from '../src/content/resources';
 import { computeRates } from '../src/engine/economy';
+import { challengeTiersDone } from '../src/engine/prestige';
+import { CHALLENGE_COUNT } from '../src/content/challenges';
 import { createState, type GameState } from '../src/engine/state';
 import { simulateOffline } from '../src/engine/offline';
 import { validateState } from '../src/save/serialize';
@@ -25,7 +31,7 @@ const HORIZONS: Record<string, number> = { '10m': 600, '1h': H, '24h': D, '7d': 
 interface RunResult {
   bot: BotKind; horizon: string; wall: number; maxEra: number; eraTimes: Record<number, number>;
   prestiges: Record<string, number>; currencies: Record<string, string>; stall: number; issues: string[];
-  boughtEver: Set<string>; topValue: [string, number][]; techs: number; achievements: number; finalLog: number;
+  boughtEver: Set<string>; topValue: [string, number][]; techs: number; achievements: number; finalLog: number; challenges: string;
 }
 
 function fmtT(sec: number): string {
@@ -70,6 +76,7 @@ function run(bot: BotKind, horizon: string, seed: number): RunResult {
     bot, horizon, wall: (Date.now() - t0) / 1000, maxEra: s.stats.maxEra, eraTimes: s.stats.eraTimes, prestiges: st.prestiges,
     currencies, stall: st.longestStall, issues, boughtEver: bought, topValue: topValueShare(s), techs: Object.keys(s.techs).length,
     achievements: Object.keys(s.achievements).length, finalLog,
+    challenges: `${challengeTiersDone(s)}/${CHALLENGE_COUNT} (${st.challengesStarted} gestartet, ${st.challengesFailed} abgebrochen)`,
   };
 }
 
@@ -108,6 +115,14 @@ function extremeCheck(): string[] {
 }
 
 const args = process.argv.slice(2);
+
+// Child mode: run one configuration and print the result as JSON.
+if (args[0] === '--one') {
+  const r = run(args[1] as BotKind, args[2]!, Number(args[3]));
+  process.stdout.write(JSON.stringify({ ...r, boughtEver: [...r.boughtEver] }));
+  process.exit(0);
+}
+
 let matrix: [BotKind, string][] = [];
 if (args[0] === 'quick') {
   matrix = [['active', '1h'], ['casual', '24h'], ['idle', '24h'], ['random', '1h']];
@@ -116,26 +131,45 @@ if (args[0] === 'quick') {
 } else {
   const bots: BotKind[] = ['active', 'casual', 'idle', 'researcher', 'industrialist', 'optimizer', 'prestiger', 'random'];
   for (const b of bots) for (const h of ['10m', '1h', '24h', '7d']) matrix.push([b, h]);
-  for (const b of ['active', 'idle', 'optimizer'] as BotKind[]) matrix.push([b, '30d']);
-  for (const b of ['active', 'idle'] as BotKind[]) matrix.push([b, '90d']);
-  matrix.push(['optimizer', '365d']);
+  for (const b of ['active', 'casual', 'idle'] as BotKind[]) matrix.push([b, '30d']);
+  for (const b of ['casual', 'idle'] as BotKind[]) matrix.push([b, '90d']);
+  matrix.push(['idle', '365d']);
 }
 
-const results: RunResult[] = [];
-for (const [b, h] of matrix) {
-  process.stdout.write(`${b} ${h} … `);
-  const r = run(b, h, 1000 + results.length);
-  results.push(r);
-  console.log(`era ${r.maxEra} (${r.wall.toFixed(1)} s) ${JSON.stringify(r.prestiges)}`);
+/** Runs the matrix in parallel child processes (one per CPU core, longest first). */
+async function runMatrix(): Promise<RunResult[]> {
+  const jobs = matrix.map((m, i) => ({ m, i, seed: 1000 + i })).sort((a, b) => HORIZONS[b.m[1]]! - HORIZONS[a.m[1]]!);
+  const out: RunResult[] = new Array(matrix.length);
+  const width = Math.max(1, Math.min(availableParallelism() - 0, Number(process.env.BALANCE_JOBS ?? 99)));
+  let next = 0;
+  const script = fileURLToPath(import.meta.url);
+  async function worker(): Promise<void> {
+    while (next < jobs.length) {
+      const job = jobs[next++]!;
+      const text = await new Promise<string>((resolve, reject) => {
+        const child = spawn(process.execPath, [...process.execArgv, script, '--one', job.m[0], job.m[1], String(job.seed)], { stdio: ['ignore', 'pipe', 'inherit'] });
+        let buf = '';
+        child.stdout.on('data', (d) => (buf += d));
+        child.on('close', (code) => (code === 0 ? resolve(buf) : reject(new Error(`${job.m.join(' ')} exit ${code}`))));
+      });
+      const r = JSON.parse(text) as RunResult & { boughtEver: string[] };
+      out[job.i] = { ...r, boughtEver: new Set(r.boughtEver) };
+      console.log(`${job.m[0]} ${job.m[1]}: era ${r.maxEra} (${r.wall.toFixed(1)} s) ${JSON.stringify(r.prestiges)}`);
+    }
+  }
+  await Promise.all(Array.from({ length: width }, worker));
+  return out;
 }
+
+const results: RunResult[] = await runMatrix();
 
 const md: string[] = [];
 md.push(`# AEON – Balancing-Bericht`, '', `Erzeugt: ${new Date().toISOString()}`, '');
-md.push('## Fortschritt je Spielertyp und Zeitraum', '', '| Bot | Zeitraum | Max. Zeitalter | Zeitalter erreicht nach | Prestiges | Währungen | Längster Stillstand | Techs | Erfolge | Wall |', '|---|---|---|---|---|---|---|---|---|---|');
+md.push('## Fortschritt je Spielertyp und Zeitraum', '', '| Bot | Zeitraum | Max. Zeitalter | Zeitalter erreicht nach | Prestiges | Währungen | Längster Stillstand | Techs | Erfolge | Herausforderungen | Wall |', '|---|---|---|---|---|---|---|---|---|---|---|');
 for (const r of results) {
   const eras = Object.entries(r.eraTimes).filter(([e]) => Number(e) > 1).map(([e, t]) => `Z${e}: ${fmtT(t)}`).join(', ');
   const cur = Object.entries(r.currencies).filter(([, v]) => v !== '0').map(([k, v]) => `${k} ${v}`).join(', ');
-  md.push(`| ${r.bot} | ${r.horizon} | ${r.maxEra} – ${ERAS[r.maxEra - 1]!.name} | ${eras} | ${JSON.stringify(r.prestiges).replace(/[{}"]/g, '')} | ${cur} | ${fmtT(r.stall)} | ${r.techs} | ${r.achievements} | ${r.wall.toFixed(1)} s |`);
+  md.push(`| ${r.bot} | ${r.horizon} | ${r.maxEra} – ${ERAS[r.maxEra - 1]!.name} | ${eras} | ${JSON.stringify(r.prestiges).replace(/[{}"]/g, '')} | ${cur} | ${fmtT(r.stall)} | ${r.techs} | ${r.achievements} | ${r.challenges} | ${r.wall.toFixed(1)} s |`);
 }
 md.push('', '## Dominante Produzenten (Anteil am Produktionswert am Ende)', '');
 for (const r of results.filter((x) => ['7d', '30d', '90d', '365d'].includes(x.horizon))) {

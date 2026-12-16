@@ -65,7 +65,7 @@ export const RESOURCES: ResourceDef[] = [
   { id: 'seeds', name: 'Universumssamen', short: 'US', era: 11, lv: 94, color: '#fff3b0', icon: '❋', desc: 'Kompakte Startbedingungen neuer Universen.' },
   // Era 12 — Beyond Infinity
   { id: 'reality', name: 'Realitätsfragmente', short: 'RF', era: 12, lv: 110, color: '#ffffff', icon: '◇', desc: 'Bruchstücke der Wirklichkeit selbst.' },
-  { id: 'existence', name: 'Existenzenergie', short: 'EE', era: 12, lv: 114, color: '#ffd700', icon: '∞', desc: 'Die Energie, aus der Dasein entsteht. Erreicht sie 1e30 (Omega-Schwelle), wird Infinity möglich.' },
+  { id: 'existence', name: 'Existenzenergie', short: 'EE', era: 12, lv: 114, color: '#ffd700', icon: '∞', desc: 'Die Energie, aus der Dasein entsteht. Erreicht sie 1e40 (Omega-Schwelle), wird Infinity möglich.' },
   // Meta currencies (prestige)
   { id: 'echoes', name: 'Echos', short: 'EC', era: 2, lv: 0, color: '#4fd8ff', icon: '↺', desc: 'Nachhall vergangener Durchläufe (Rebirth).', meta: true },
   { id: 'sparks', name: 'Aszendenzfunken', short: 'AF', era: 5, lv: 0, color: '#ffcf6b', icon: '✶', desc: 'Kristallisierte Transzendenz (Ascension).', meta: true },

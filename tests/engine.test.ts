@@ -4,7 +4,7 @@ import { BOTS, runBot } from '../src/balance/bot';
 import { buildingCost, buyBuilding, computeRates, maxBuyable } from '../src/engine/economy';
 import { markDirty } from '../src/engine/modifiers';
 import { simulateOffline } from '../src/engine/offline';
-import { performPrestige, prestigeGain, enterChallenge } from '../src/engine/prestige';
+import { performPrestige, prestigeGain, enterChallenge, abandonChallenge } from '../src/engine/prestige';
 import { advanceEra, canAdvanceEra, research, techStatus } from '../src/engine/progression';
 import { createState, type GameState } from '../src/engine/state';
 import { tick, click } from '../src/engine/sim';
@@ -111,6 +111,11 @@ describe('prestige', () => {
     markDirty(s);
     expect(enterChallenge(s, 'c_blackout', 0)).toBe(true);
     expect(s.challenge.active).toBe('c_blackout');
+    // a challenge can always be left, even without any echo gain
+    expect(abandonChallenge(s)).toBe(true);
+    expect(s.challenge.active).toBe(null);
+    expect(s.challenge.completed.c_blackout ?? 0).toBe(0);
+    expect(abandonChallenge(s)).toBe(false);
   });
 });
 

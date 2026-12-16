@@ -112,10 +112,10 @@ export const LAYERS: LayerDef[] = [
   },
   {
     id: 'infinity', name: 'Infinity', currency: 'ip', unlockEra: 12, order: 5, color: '#ffd700', verb: 'Unendlichkeit überschreiten',
-    desc: 'Existenzenergie hat die Omega-Schwelle (1e30) überschritten. Falte das gesamte Multiversum in einen Punkt und beginne jenseits davon.',
+    desc: 'Existenzenergie hat die Omega-Schwelle (1e40) überschritten. Falte das gesamte Multiversum in einen Punkt und beginne jenseits davon.',
     resets: ['Alles, inklusive Realitätssplitter und deren Upgrades', 'Gewählte Realität → Prime'],
     keeps: ['Infinity-Punkte und Infinity-Upgrades', 'Errungenschaften', 'Herausforderungs-Belohnungen', 'Automatisierungsregeln', 'Statistiken'],
-    threshold: 144, div: 6, power: 1.25,
+    threshold: 154, div: 6, power: 1.25,
     passive: 'Gesamte Produktion ×(1 + IP) · alle anderen Prestige-Gewinne ×(1 + IP)^0.15',
     upgrades: [
       { id: 'i_power', name: 'Unendliche Kraft', desc: 'Gesamte Produktion ×10 je Stufe.', baseCost: 1, costGrowth: 3, maxLevel: 200, effects: (l) => [{ t: 'prodMul', target: 'all', v: Math.pow(10, l) }] },

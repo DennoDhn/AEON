@@ -1,7 +1,7 @@
 import { CHALLENGE_BASES, CHALLENGE_GOALS, challengeDesc } from '../../content/challenges';
 import { ERAS } from '../../content/eras';
 import { hasFeature } from '../../engine/modifiers';
-import { canEnterChallenge, challengeTiersDone, enterChallenge } from '../../engine/prestige';
+import { abandonChallenge, canEnterChallenge, challengeTiersDone, enterChallenge } from '../../engine/prestige';
 import { fmtTime, h, setText } from '../dom';
 import { confirmModal } from '../modal';
 import { Panel } from '../panel';
@@ -35,7 +35,11 @@ export class ChallengesPanel extends Panel {
       this.bind(() => setText(timer, rules.timeLimit ? `Verbleibend: ${fmtTime(rules.timeLimit - this.s.time.run)}` : `Laufzeit: ${fmtTime(this.s.time.run)}`));
       this.el.append(h('div', { class: 'card prestige', style: '--lc:#ff5577' }, h('h3', null, `Aktiv: ${c.name} – Stufe ${s.challenge.tier + 1}`),
         h('p', null, challengeDesc(c, s.challenge.tier)), h('p', { class: 'small' }, `Ziel: Zeitalter ${goal} (${ERAS[goal - 1]!.name}) erreichen.`), timer,
-        h('p', { class: 'tiny muted' }, 'Zum Abbrechen einfach einen regulären Rebirth durchführen.')));
+        h('button', { class: 'btn small danger', onclick: async () => {
+          if (!(await confirmModal('Herausforderung abbrechen?', [h('p', null, 'Der Durchlauf wird wie bei einem Rebirth zurückgesetzt. Die Belohnung erhältst du nicht.'), h('p', { class: 'tiny muted' }, 'Ein Wiederherstellungspunkt wird angelegt.')], 'Abbrechen', true))) return;
+          await this.game.backup(`Vor Abbruch ${c.name}`);
+          if (abandonChallenge(this.game.state)) { this.game.refreshRates(); this.invalidate(); }
+        } }, 'Herausforderung abbrechen')));
     }
     for (const c of CHALLENGE_BASES) {
       const done = s.challenge.completed[c.id] ?? 0;

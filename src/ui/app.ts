@@ -349,7 +349,7 @@ export class App {
       const eta = rate.gt(0) ? a.sub(s.res[worst] ?? Big.ZERO).div(rate).toNumber() : Infinity;
       text = `Ziel ${ERAS[s.era]!.name}: ${resName(worst)} ${fmt(s.res[worst] ?? Big.ZERO)} / ${fmt(a)}${Number.isFinite(eta) && eta > 0 ? ` · ~${fmtTime(eta)}` : ''}`;
     } else {
-      text = isLayerUnlocked(s, 'infinity') ? 'Die Unendlichkeit liegt in Reichweite.' : 'Erreiche die Omega-Schwelle der Existenzenergie (1e30).';
+      text = isLayerUnlocked(s, 'infinity') ? 'Die Unendlichkeit liegt in Reichweite.' : 'Erreiche die Omega-Schwelle der Existenzenergie (1e40).';
       frac = Math.min(1, Math.max(0, (s.res.existence ?? Big.ZERO).add(1).log10() / 30));
     }
     // prestige hint

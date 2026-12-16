@@ -12,7 +12,7 @@ import { getMods, markDirty } from './modifiers';
 import { emptyLayerRecord, pushLog, zeroRes, type GameState } from './state';
 
 /** Omega threshold: Existenzenergie needed to perform Infinity. */
-export const INFINITY_LIMIT = Big.raw(1, 30);
+export const INFINITY_LIMIT = Big.raw(1, 40);
 /** Head-start upgrades can never skip past this era. */
 const START_ERA_CAP = 10;
 
@@ -175,6 +175,12 @@ export function enterChallenge(s: GameState, id: string, tier: number): boolean 
   performPrestige(s, 'rebirth', { challenge: { id, tier }, force: true });
   pushLog(s, 'challenge', `Herausforderung begonnen: ${CHALLENGE_BY_ID[id]!.name} (Stufe ${tier + 1})`);
   return true;
+}
+
+/** Leave the active challenge: resets the run like a rebirth (any echo gain is still granted). */
+export function abandonChallenge(s: GameState): boolean {
+  if (!s.challenge.active) return false;
+  return performPrestige(s, 'rebirth', { force: true });
 }
 
 export function checkChallenge(s: GameState): void {
