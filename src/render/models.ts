@@ -430,7 +430,9 @@ export const MODELS: Record<string, Make> = {
     }
     b.add('accent', G.cyl(0.18, 0.18, 0.4, 12), { p: [0, 1.25, 0] });
     b.add('glass', G.cyl(1.5, 1.5, 4.4, b.seg(24), true), { p: [0, 2.9, 0] });
-    b.add('hull', G.chamfer(3.4, 0.6, 3.4, 0.15), { p: [0, 5.3, 0] });
+    b.add('hull', G.torus(2.1, 0.2, 6, 4), { p: [0, 5.3, 0], r: [Math.PI / 2, 0, Math.PI / 4] });
+    b.add('hull', G.box(4.2, 0.25, 0.3), { p: [0, 5.3, 0], r: [0, Math.PI / 4, 0] });
+    b.add('hull', G.box(4.2, 0.25, 0.3), { p: [0, 5.3, 0], r: [0, -Math.PI / 4, 0] });
     for (const [x, z] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]] as const) b.add('hull', G.box(0.18, 5.3, 0.18), { p: [x, 2.65, z] });
     b.add('glow', G.cyl(1.2, 1.2, 0.05, b.seg(20)), { p: [0, 5.0, 0] });
   },

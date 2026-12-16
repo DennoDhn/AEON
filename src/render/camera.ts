@@ -80,7 +80,7 @@ export class CameraRig {
   }
 
   focus(p: THREE.Vector3, size: number): void {
-    this.flyTo({ target: [p.x, p.y + size * 0.35, p.z], dist: Math.max(this.limits.minDist, size * 3.2), yaw: this.sYaw + 0.5, pitch: 0.38 }, 1.6, 0.15);
+    this.flyTo({ target: [p.x, p.y + size * 0.35, p.z], dist: Math.max(this.limits.minDist * 1.4, size * 4.8), yaw: this.sYaw + 0.5, pitch: 0.42 }, 1.6, 0.15);
   }
 
   setCinematic(on: boolean): void {

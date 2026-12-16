@@ -35,6 +35,7 @@ try {
     for (let era = e0; era <= e1; era++) {
       await page.evaluate((e) => window.aeon.app.world.showEra ? window.aeon.app.world.showEra(e, true, 'instant') : (window.aeon.game.state.era = e, window.aeon.app.world.setLayer([0, 0, 1, 1, 2, 3, 4, 5, 5, 5, 6, 7, 7][e], true)), era);
       await page.waitForTimeout(wait);
+      if (process.env.SHOT_FOCUS) { await page.evaluate((n) => { for (let i = 0; i < n; i++) window.aeon.app.world.focusNext(); }, Number(process.env.SHOT_FOCUS)); await page.waitForTimeout(2500); }
       await page.screenshot({ path: `${out}/${dev}-era${String(era).padStart(2, '0')}.png` });
     }
     await ctx.close();

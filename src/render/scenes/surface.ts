@@ -78,12 +78,12 @@ abstract class SurfaceScene extends EraScene {
     const own = BUILDINGS_BY_ERA[this.era]!.map((b) => ({ id: b.id, kind: b.kind, scale: KIND_SCALE[b.kind] ?? 1 }));
     this.ownIds = own.map((b) => b.id);
     this.own = this.field(ctx.cap, 75);
-    for (const t of districtLayout(own, { rMin: 15, rMax: 80, cap: ctx.cap, seed: this.era * 101, height: h, placed, avoid: this.avoid.bind(this) })) this.own.add(t);
+    for (const t of districtLayout(own, { rMin: 15, rMax: 105, cap: ctx.cap, seed: this.era * 101, height: h, placed, avoid: this.avoid.bind(this) })) this.own.add(t);
     if (this.era > 1) {
       const old = BUILDINGS_BY_ERA[this.era - 1]!.map((b) => ({ id: b.id, kind: b.kind, scale: (KIND_SCALE[b.kind] ?? 1) * 0.85 }));
       this.oldIds = old.map((b) => b.id);
       this.old = this.field(Math.max(4, Math.round(ctx.cap / 3)), 60);
-      for (const t of districtLayout(old, { rMin: 72, rMax: 120, cap: Math.max(4, Math.round(ctx.cap / 3)), seed: this.era * 57, height: h, placed, sectorOffset: 0.4, avoid: this.avoid.bind(this) })) this.old.add(t);
+      for (const t of districtLayout(old, { rMin: 95, rMax: 160, cap: Math.max(4, Math.round(ctx.cap / 3)), seed: this.era * 57, height: h, placed, sectorOffset: 0.4, avoid: this.avoid.bind(this) })) this.old.add(t);
     }
     this.energy = new Streams(ctx.u, { color: c.palette.glow, color2: c.palette.accent, size: 0.35, perPath: 3, speed: 0.22, arc: 0.18 });
     this.scene.add(this.energy.points);
@@ -301,16 +301,16 @@ export class IndustrialScene extends SurfaceScene {
     this.embers.setEmitters(this.tops(this.idsOfKind(['furnace', 'excavator']), this.own, 0.7), this.ctx.particles);
     // pipe network between neighbouring plants
     if (this.pipes) { this.scene.remove(this.pipes); this.pipes.geometry.dispose(); }
-    const bs = this.own.allPositions(90);
+    const bs = this.own.allPositions(50);
     const b = new ModelBuilder(0.5);
     let n = 0;
     for (let i = 0; i < bs.length; i++) {
       let best = -1, bd = 1e9;
       for (let j = 0; j < bs.length; j++) if (j !== i && bs[j]!.id !== bs[i]!.id) { const d = bs[i]!.p.distanceTo(bs[j]!.p); if (d < bd) { bd = d; best = j; } }
-      if (best < 0 || bd > 22) continue;
+      if (best < 0 || bd > 15 || n > 28) continue;
       const a = bs[i]!.p, c = bs[best]!.p;
       const m = a.clone().lerp(c, 0.5);
-      b.add('metal', G.tube([[a.x, a.y + 0.6, a.z], [m.x, Math.max(a.y, c.y) + 2.2, m.z], [c.x, c.y + 0.6, c.z]], 0.16, 14, 5));
+      b.add('metal', G.tube([[a.x, a.y + 0.6, a.z], [m.x, Math.max(a.y, c.y) + 1.6, m.z], [c.x, c.y + 0.6, c.z]], 0.09, 14, 5));
       n++;
     }
     if (n) { this.pipes = new THREE.Mesh(b.build(), this.mats); this.pipes.castShadow = this.ctx.shadows; this.scene.add(this.pipes); } else this.pipes = null;

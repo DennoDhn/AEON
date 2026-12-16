@@ -203,7 +203,7 @@ export function districtLayout(types: { id: string; kind: string; scale: number;
       if (d > opts.rMax) break;
       if (opts.avoid?.(x, z)) { ring += foot * 0.15; continue; }
       let ok = true;
-      for (const p of placed) if (Math.hypot(p.x - x, p.z - z) < (p.rad + foot) * 0.62) { ok = false; break; }
+      for (const p of placed) if (Math.hypot(p.x - x, p.z - z) < (p.rad + foot) * 0.95) { ok = false; break; }
       if (!ok) { if (tries % 12 === 0) ring += foot * 0.35; continue; }
       placed.push({ x, z, rad: foot });
       const y = Math.min(opts.height(x, z), opts.height(x + foot * 0.4, z), opts.height(x - foot * 0.4, z), opts.height(x, z + foot * 0.4), opts.height(x, z - foot * 0.4));
