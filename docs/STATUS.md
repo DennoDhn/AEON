@@ -30,7 +30,7 @@ Ehrlicher Stand dieser Version (0.2.0 – „Cinematic Evolution“). „Fertig�
 - UI: eigenes SVG-Icon-System ohne Emoji, eigene Schriften (OFL, lokal), Welt-Dock, Ära-Auswahl, animierte Zähler, Desktop-/Tablet-/Hoch- und Querformat-Layouts mit Safe Areas.
 - Berater mit ausschließlich zustandsbasierten Hinweisen (Unit-Tests), abschaltbar.
 - Audio: Klanglandschaft je Zeitalter, Musik in vier dynamischen Schichten, Sequenz-Cues, leise Kaufgeräusche; komplett prozedural, keine Audiodateien.
-- PWA: Manifest, Icons, Service Worker (Precache inkl. Schriften, Offline-Neustart E2E-getestet), GitHub-Pages-Workflow.
+- PWA: Manifest, Icons, Service Worker (Precache inkl. Schriften, Offline-Neustart E2E-getestet), GitHub-Pages-Workflow. Die Live-URL wurde am 16.12.2026 im Browser verifiziert. Offen ist ein manueller Schritt: Pages-Quelle auf „GitHub Actions“ umstellen, siehe README.
 
 **Entwicklerwerkzeuge** (versteckt; jede *Spielstand*-Manipulation legt einen Wiederherstellungspunkt an und markiert den Stand als TEST)
 - Ressourcen und Freischaltungen manipulieren, Subsysteme zurücksetzen.
