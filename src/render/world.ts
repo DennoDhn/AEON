@@ -18,6 +18,11 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { BUILDINGS } from '../content/buildings';
 import { ERAS } from '../content/eras';
 import type { GameState } from '../engine/state';
+import type { Rates } from '../engine/economy';
+import { HOME_SITE, NODE_BY_ID, SITES } from '../content/atlas';
+import { RES_BY_ID } from '../content/resources';
+import { mapChildren, primarySite, siteFlows } from '../engine/world';
+import { AtlasScene } from './scenes/atlas';
 import { prefs, type Quality } from '../ui/prefs';
 import { CameraRig } from './camera';
 import { sharedUniforms, type SharedUniforms } from './kit';
@@ -82,9 +87,14 @@ const FinishShader = {
 
 export interface FxToggles { bloom: boolean; particles: boolean; post: boolean; lens: boolean; shadows: boolean }
 export type Arrival = 'flight' | 'evolution' | 'instant';
+export type Selection = { kind: 'building'; id: string; site: string } | { kind: 'node'; id: string };
+export interface Pin { id: string; x: number; y: number; vis: boolean; scale: number; n?: number }
 
 export class World {
+  /** era of the scene being shown (look) */
   view = 1;
+  /** atlas node being shown (site or aggregate map) */
+  node = HOME_SITE;
   manual = false;
   fps = 60;
   frameMs = 16;
@@ -95,6 +105,16 @@ export class World {
   previewProjects = false;
   onScene: ((era: number) => void) | null = null;
   onFocus: ((name: string) => void) | null = null;
+  /** a building group or a place was tapped in the world */
+  onSelect: ((sel: Selection) => void) | null = null;
+  /** screen positions of interactive labels, ~20×/s */
+  onPins: ((pins: Pin[]) => void) | null = null;
+  /** the player keeps zooming out at the edge of the map */
+  onZoomOut: (() => void) | null = null;
+  /** a node view became visible */
+  onNode: ((id: string) => void) | null = null;
+  private followedEra = 0;
+  private lastPins = 0;
   renderer!: THREE.WebGLRenderer;
   camera = new THREE.PerspectiveCamera(50, 1, 0.5, 8000);
   rig: CameraRig;
@@ -119,19 +139,23 @@ export class World {
   private fadeV = 0;
   private fadeTarget = 0;
   private fadeSpeed = 2;
-  private pending: { era: number; arrival: Arrival } | null = null;
+  private pending: { node: string; arrival: Arrival } | null = null;
   private seqDone: (() => void) | null = null;
   private shotReq: ((url: string) => void) | null = null;
   private focusIdx = 0;
   private time = 0;
   private buildMs = 0;
 
-  constructor(private canvas: HTMLCanvasElement, private getState: () => GameState, private getLogV: () => number = () => 0) {
+  constructor(private canvas: HTMLCanvasElement, private getState: () => GameState, private getLogV: () => number = () => 0, private getRates: (() => Rates) | null = null) {
+    const st0 = getState();
+    this.node = st0.world?.view && NODE_BY_ID[st0.world.view] ? st0.world.view : primarySite(st0, st0.era);
+    this.followedEra = st0.era;
     this.snap = this.takeSnap();
     this.preset = this.initialPreset();
     this.initRenderer();
     this.rig = new CameraRig(this.camera, canvas);
     this.rig.onTap = (x, y) => this.pick(x, y);
+    this.rig.onZoomOut = () => this.onZoomOut?.();
     this.fade = document.createElement('div');
     this.fade.className = 'world-fade';
     canvas.parentElement?.insertBefore(this.fade, canvas.nextSibling);
@@ -139,24 +163,38 @@ export class World {
     canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.rebuild(); }, false);
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this.last = performance.now(); });
-    this.view = Math.max(1, this.snap.era);
+    this.view = this.sceneEra(this.node);
+  }
+
+  /** era look of a node */
+  sceneEra(id: string): number {
+    const n = NODE_BY_ID[id];
+    if (!n) return 1;
+    if (n.level === 'site') return n.scene ?? n.era;
+    return n.era;
   }
 
   // ------------------------------------------------------------ public API
 
-  /** Show an era's world; with a transition if one is already visible. */
+  /** Show an era's main site (developer views, sequences). */
   showEra(era: number, manual = false, arrival: Arrival = 'flight'): void {
     era = Math.max(1, Math.min(12, Math.round(era)));
+    this.showNode(primarySite(this.getState(), era), manual, arrival);
+  }
+
+  /** Show a place of the atlas (a site or an aggregate map); with a transition if one is visible. */
+  showNode(id: string, manual = true, arrival: Arrival = 'flight'): void {
+    if (!NODE_BY_ID[id]) return;
     if (manual) this.manual = true;
-    if (this.cur && era === this.view && !this.pending) return;
-    this.view = era;
+    if (this.cur && id === this.node && !this.pending) return;
+    const era = this.sceneEra(id);
     if (!this.cur || arrival === 'instant' || prefs.reducedMotion) {
       this.pending = null;
       this.fadeTarget = 0; this.fadeV = 0; this.fade.style.opacity = '0';
-      this.swapScene(era, arrival === 'evolution' ? 'evolution' : 'instant');
+      this.swapScene(id, arrival === 'evolution' ? 'evolution' : 'instant');
       return;
     }
-    this.pending = { era, arrival };
+    this.pending = { node: id, arrival };
     const col = new THREE.Color(ERAS[era - 1]!.palette.glow);
     this.fade.style.background = arrival === 'evolution' ? `radial-gradient(circle at 50% 50%, #ffffff 0%, #${col.getHexString()} 45%, #000 100%)` : '#000';
     this.fadeTarget = 1;
@@ -166,15 +204,20 @@ export class World {
   }
 
   /** follow the player's era again (leave manual view mode) */
-  followEra(): void { this.manual = false; this.lastSnap = 0; }
+  followEra(): void { this.manual = false; this.lastSnap = 0; this.showNode(primarySite(this.getState(), this.getState().era), false); }
 
   /** Era evolution: dive into the old world, white-out, arrive in the new one with a sweeping flight. */
   playEvolution(era: number): Promise<void> {
     return new Promise((res) => {
       this.seqDone = res;
       this.manual = false;
-      if (prefs.reducedMotion) { this.showEra(era, false, 'instant'); this.seqDone = null; res(); return; }
-      this.showEra(era, false, 'evolution');
+      // the new era opens new territory: show the region where it lies
+      const st = this.getState();
+      const first = SITES.find((x) => x.era === era);
+      const target = first && !st.world.sites[first.id] ? first.parent! : primarySite(st, era);
+      this.followedEra = era;
+      if (prefs.reducedMotion) { this.showNode(target, false, 'instant'); this.seqDone = null; res(); return; }
+      this.showNode(target, false, 'evolution');
     });
   }
 
@@ -196,7 +239,7 @@ export class World {
 
   skipSequence(): void {
     this.rig.cancelFlight();
-    if (this.pending) { const p = this.pending; this.pending = null; this.swapScene(p.era, 'instant'); this.rig.cancelFlight(); }
+    if (this.pending) { const p = this.pending; this.pending = null; this.swapScene(p.node, 'instant'); this.rig.cancelFlight(); }
     this.fadeTarget = 0;
     this.fadeV = 0;
     this.fade.style.opacity = '0';
@@ -216,7 +259,7 @@ export class World {
   presetNames(): string[] { return this.cur?.presets.map((p) => p.name ?? '') ?? []; }
   flyPreset(i: number): void { const p = this.cur?.presets[i]; if (p) this.rig.flyTo(p, 2, 0.2); }
   setFreeCamera(on: boolean): void { this.rig.setFree(on); }
-  sceneTitle(): string { return this.cur?.title ?? ''; }
+  sceneTitle(): string { return NODE_BY_ID[this.node]?.name ?? this.cur?.title ?? ''; }
 
   focusNext(): string {
     const f = this.cur?.focusables() ?? [];
@@ -225,7 +268,7 @@ export class World {
     const list = f.filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true)));
     const t = list[this.focusIdx++ % list.length]!;
     this.rig.focus(t.p, Math.max(3, t.h));
-    const name = BUILDINGS.find((b) => b.id === t.id)?.name ?? t.id;
+    const name = BUILDINGS.find((b) => b.id === t.id)?.name ?? NODE_BY_ID[t.id]?.name ?? t.id;
     this.onFocus?.(name);
     return name;
   }
@@ -251,7 +294,8 @@ export class World {
     const gl = this.renderer.getContext();
     const st = this.cur?.stats() ?? { objects: 0, instances: 0 };
     return {
-      'Szene': this.cur ? `${this.view} · ${this.cur.title}` : '–',
+      'Szene': this.cur ? `${this.view} · ${this.sceneTitle()}` : '–',
+      'Ort': this.node,
       'Qualität': `${this.preset}${prefs.quality === 'auto' ? ' (auto)' : ''}`,
       'Auflösung': `${this.renderer.getPixelRatio().toFixed(2)}× (dyn. ${(this.drs * 100).toFixed(0)} %)`,
       'FPS': this.fps.toFixed(0), 'Frame (CPU)': `${this.frameMs.toFixed(1)} ms`,
@@ -265,7 +309,7 @@ export class World {
   start(): void {
     if (this.running) return;
     this.running = true;
-    if (!this.cur) this.swapScene(this.view, 'instant');
+    if (!this.cur) this.swapScene(this.node, 'instant');
     const loop = (now: number) => {
       if (!this.running) return;
       requestAnimationFrame(loop);
@@ -278,7 +322,7 @@ export class World {
 
   /** Full rebuild (quality change, context restore). */
   rebuild(): void {
-    const v = this.view;
+    const v = this.node;
     this.cur?.dispose();
     this.cur = null;
     clearGeometryCache();
@@ -348,9 +392,12 @@ export class World {
 
   private takeSnap(): Snap {
     const s = this.getState();
+    const node = NODE_BY_ID[this.node]!;
+    const isSite = node.level === 'site';
+    const counts: Record<string, number> = isSite ? { ...(s.world?.sites[this.node]?.b ?? {}) } : s.buildings;
     const eraPow = new Array(13).fill(0) as number[];
     const tot = new Array(13).fill(0) as number[];
-    for (const b of BUILDINGS) tot[b.era]! += s.buildings[b.id] ?? 0;
+    for (const b of BUILDINGS) tot[b.era]! += counts[b.id] ?? 0;
     for (let e = 1; e <= 12; e++) eraPow[e] = Math.log10(1 + tot[e]! * this.stress);
     const proj: Record<string, number> = {};
     for (const [k, v] of Object.entries(s.projects)) proj[k] = v.stage;
@@ -359,20 +406,35 @@ export class World {
     for (const k of Object.keys(s.prestige) as (keyof GameState['prestige'])[]) prestige += s.prestige[k].count;
     let logV = 0;
     try { logV = this.getLogV(); } catch { /* ignore */ }
-    return { era: s.era, maxEra: s.stats.maxEra, b: s.buildings, eraPow, proj, colonies: this.previewProjects ? Math.max(12, s.exp.colonized.length) : s.exp.colonized.length, prestige, logV, stress: this.stress };
+    const snap: Snap = { era: s.era, maxEra: s.stats.maxEra, b: counts, eraPow, proj, colonies: this.previewProjects ? Math.max(12, s.exp.colonized.length) : s.exp.colonized.length, prestige, logV, stress: this.stress };
+    const rates = this.getRates?.();
+    if (isSite) {
+      snap.site = this.node;
+      if (rates && s.world) snap.flows = siteFlows(s, this.node, rates).map((f) => ({ from: f.from, to: f.to, color: RES_BY_ID[f.res]?.color ?? '#ffffff', w: f.w }));
+    } else if (rates && s.world) {
+      snap.atlas = { node: this.node, level: node.level, era: s.era, children: mapChildren(s, this.node, rates) };
+    }
+    return snap;
   }
 
-  private swapScene(era: number, arrival: 'instant' | 'evolution' | 'keep'): void {
+  private swapScene(nodeId: string, arrival: 'instant' | 'evolution' | 'keep'): void {
     const keepPose = arrival === 'keep' ? this.rig.pose() : null;
     const t0 = performance.now();
     if (this.cur) this.cur.dispose();
     const c = this.cfg();
-    const sc = FACTORIES[era]!();
-    sc.init({ u: this.u, detail: c.detail, particles: c.particles, cap: c.cap, shadows: c.shadows && this.fx.shadows, renderer: this.renderer });
+    const node = NODE_BY_ID[nodeId] ?? NODE_BY_ID[HOME_SITE]!;
+    const era = this.sceneEra(node.id);
+    const sc = node.level === 'site' ? FACTORIES[era]!() : new AtlasScene(node.id);
+    let variant = 0;
+    for (let i = 0; i < node.id.length; i++) variant = (variant * 31 + node.id.charCodeAt(i)) % 997;
+    sc.init({ u: this.u, detail: c.detail, particles: c.particles, cap: c.cap, shadows: c.shadows && this.fx.shadows, renderer: this.renderer, variant: node.home ? 0 : variant, siteEras: node.eras });
     this.cur = sc;
+    this.node = node.id;
     this.view = era;
+    try { const st = this.getState(); if (st.world) st.world.view = node.id; } catch { /* ignore */ }
     this.snap = this.takeSnap();
     sc.apply(this.snap, true);
+    if (this.snap.flows) sc.setFlows(this.snap.flows);
     sc.setPixelRatio(this.renderer.getPixelRatio());
     if (this.renderPass) this.renderPass.scene = sc.scene;
     if (this.bloomPass) { this.bloomPass.radius = sc.bloom.radius; this.bloomPass.threshold = sc.bloom.threshold; }
@@ -393,12 +455,28 @@ export class World {
     this.applyFxVisibility();
     this.buildMs = performance.now() - t0;
     this.onScene?.(era);
+    this.onNode?.(node.id);
   }
 
   private applyFxVisibility(): void {
     if (!this.cur) return;
     this.cur.scene.traverse((o) => { if ((o as THREE.Points).isPoints) o.visible = this.fx.particles; });
     if (this.bloomPass) this.bloomPass.strength = this.cur.bloom.strength * (this.fx.bloom ? 1 : 0);
+  }
+
+  /** projected interactive labels of the current view */
+  pins(): Pin[] {
+    if (!this.cur) return [];
+    const w = window.innerWidth, h = window.innerHeight;
+    const out: Pin[] = [];
+    const v = new THREE.Vector3();
+    for (const a of this.cur.anchors()) {
+      v.copy(a.p).project(this.camera);
+      const vis = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+      const d = this.camera.position.distanceTo(a.p);
+      out.push({ id: a.id, x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, vis, scale: Math.max(0.6, Math.min(1.15, (a.h * 9) / Math.max(1, d))), n: a.n });
+    }
+    return out;
   }
 
   private pick(x: number, y: number): void {
@@ -414,10 +492,17 @@ export class World {
       const along = c.clone().sub(this.camera.position).dot(ray.ray.direction);
       if (along > 0 && d < Math.max(2, f.h * 0.6) && along < bd) { bd = along; best = f; }
     }
-    if (best) {
-      this.rig.focus(best.p, Math.max(3, best.h));
-      this.onFocus?.(BUILDINGS.find((b) => b.id === best!.id)?.name ?? best.id);
-    }
+    if (!best) return;
+    if (NODE_BY_ID[best.id]) { this.onSelect?.({ kind: 'node', id: best.id }); return; }
+    this.rig.focus(best.p, Math.max(3, best.h));
+    this.onFocus?.(BUILDINGS.find((b) => b.id === best!.id)?.name ?? best.id);
+    this.onSelect?.({ kind: 'building', id: best.id, site: this.node });
+  }
+
+  /** fly the camera to a place marker or building group of the current view */
+  focusOn(id: string): void {
+    const a = this.cur?.anchors().find((x) => x.id === id);
+    if (a) this.rig.focus(a.p.clone().setY(a.p.y - a.h), Math.max(3, a.h));
   }
 
   private frame(now: number): void {
@@ -442,7 +527,7 @@ export class World {
       if (this.fadeV >= 1 && this.pending) {
         const p = this.pending;
         this.pending = null;
-        this.swapScene(p.era, p.arrival === 'evolution' ? 'evolution' : 'instant');
+        this.swapScene(p.node, p.arrival === 'evolution' ? 'evolution' : 'instant');
         this.fadeTarget = 0;
         this.fadeSpeed = p.arrival === 'evolution' ? 0.7 : 1.6;
       }
@@ -451,7 +536,9 @@ export class World {
       this.lastSnap = now;
       this.snap = this.takeSnap();
       this.cur?.apply(this.snap, false);
-      if (!this.manual && this.snap.era !== this.view && !this.pending && !this.seqDone) this.showEra(this.snap.era);
+      if (this.snap.flows) this.cur?.setFlows(this.snap.flows);
+      // follow the civilisation's newest era unless the player navigates
+      if (!this.manual && this.snap.era !== this.followedEra && !this.pending && !this.seqDone) { this.followedEra = this.snap.era; this.showNode(primarySite(this.getState(), this.snap.era), false); }
     }
     this.rig.update(dtReal, prefs.reducedMotion);
     const sc = this.cur;
@@ -479,6 +566,7 @@ export class World {
       if (this.composer) this.composer.render(dtReal);
       else this.renderer.render(sc.scene, this.camera);
       if (this.shotReq) { const r = this.shotReq; this.shotReq = null; r(this.canvas.toDataURL('image/png')); }
+      if (this.onPins && now - this.lastPins > 50) { this.lastPins = now; this.onPins(this.pins()); }
     }
     const ms = performance.now() - t0;
     this.frameMs = this.frameMs * 0.93 + ms * 0.07;

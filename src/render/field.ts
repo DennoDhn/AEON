@@ -127,6 +127,20 @@ export class ModelField {
 
   totalShown(): number { return this.entries.reduce((a, e) => a + e.shown, 0); }
 
+  /** types with visible instances and the centroid / top height of their district */
+  groups(): { id: string; p: THREE.Vector3; h: number; shown: number }[] {
+    const out: { id: string; p: THREE.Vector3; h: number; shown: number }[] = [];
+    for (const e of this.entries) {
+      if (!e.shown) continue;
+      const c = new THREE.Vector3();
+      let h = 0;
+      for (let i = 0; i < e.shown; i++) { const s = e.t.slots[i]!; c.x += s.x; c.y += s.y; c.z += s.z; h = Math.max(h, (e.hi.geometry.boundingBox?.max.y ?? 2) * s.s * e.t.scale * e.boost); }
+      c.divideScalar(e.shown).applyMatrix4(this.group.matrixWorld);
+      out.push({ id: e.t.id, p: c, h, shown: e.shown });
+    }
+    return out;
+  }
+
   update(dt: number, camera: THREE.Camera): void {
     this.time += dt;
     this.lodTimer -= dt;

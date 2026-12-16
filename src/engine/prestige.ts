@@ -2,6 +2,7 @@
  * Prestige engine: gain formulas, reset scopes and challenge entry.
  */
 import { Big } from '../core/bignum';
+import { resetWorldRun } from './world';
 import { BUILDINGS } from '../content/buildings';
 import { CHALLENGE_BY_ID, CHALLENGE_GOALS } from '../content/challenges';
 import { ERAS, MAX_ERA } from '../content/eras';
@@ -123,6 +124,7 @@ export function resetRun(s: GameState, challenge: { id: string; tier: number } |
   s.runTotal = zeroRes();
   s.buildings = {};
   s.paused = {};
+  resetWorldRun(s);
   s.auto.goalPaused = [];
   s.techs = {};
   s.projects = {};

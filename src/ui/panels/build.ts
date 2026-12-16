@@ -8,6 +8,16 @@ import { costChips, fmt, h, resName, setText, toggle } from '../dom';
 import { resGlyph } from '../icons';
 import { Panel } from '../panel';
 import { prefs, savePrefs } from '../prefs';
+import { NODE_BY_ID } from '../../content/atlas';
+import { accepts, siteCapacity, siteLoad } from '../../engine/world';
+import { ico } from '../icons';
+
+/** where new units of a type go: the site being viewed (if it takes them and has room), else automatic placement */
+export function buildTarget(s: import('../../engine/state').GameState, place: string, b: BuildingDef, n = 1): string | null {
+  const node = NODE_BY_ID[place];
+  if (!node || node.level !== 'site' || !s.world.sites[place] || !accepts(place, b)) return null;
+  return siteLoad(s, place) + n <= siteCapacity(s, place) ? place : null;
+}
 
 export class BuildPanel extends Panel {
   id = 'build';
@@ -49,6 +59,13 @@ export class BuildPanel extends Panel {
     }
     this.el.append(h('div', { class: 'row wrap', style: 'margin-bottom:6px' }, segEl, h('span', { class: 'spacer' }),
       h('label', { class: 'row small muted' }, toggle(this.showLocked, (v) => { this.showLocked = v; this.invalidate(); }), 'Gesperrte zeigen')));
+    const where = h('p', { class: 'small muted build-where' });
+    this.bind(() => {
+      const p = NODE_BY_ID[this.app.place];
+      const site = p?.level === 'site' && this.s.world.sites[p.id] ? p : null;
+      setText(where, site ? `Baustandort: ${site.name} (${siteLoad(this.s, site.id)}/${siteCapacity(this.s, site.id)} belegt) – passende Anlagen entstehen hier, solange Platz ist; sonst am besten freien Standort.` : 'Neue Anlagen entstehen automatisch am besten freien Standort (Vorkommen, Spezialisierung, Fläche).');
+    });
+    this.el.append(where);
     if (s.challenge.active) this.el.append(h('p', { class: 'small warn' }, 'Herausforderung aktiv – besondere Regeln gelten (siehe Herausforderungen).'));
     for (let era = s.era; era >= 1; era--) {
       const list = BUILDINGS.filter((b) => b.era === era && (isBuildingUnlocked(s, b) || this.showLocked));
@@ -78,12 +95,18 @@ export class BuildPanel extends Panel {
     const msBar = h('div', { class: 'progress gold', style: 'height:3px' }, h('i'));
     const msTxt = h('span', { class: 'tiny muted' });
     buyBtn.addEventListener('click', () => {
-      const n = buyBuilding(this.s, b.id, this.amount());
+      const amt = this.amount();
+      const n = buyBuilding(this.s, b.id, amt, 0, buildTarget(this.s, this.app.place, b, amt === 'max' ? 1 : amt));
       if (n > 0) { this.app.audio.play(n >= 10 ? 'buyBig' : 'buy'); this.app.world?.pulse(); }
       else this.app.audio.play('error');
     });
+    const det = h('button', { class: 'btn tiny ghost', title: 'Anlage in der Welt: Standorte, Leistung, Steuerung', onclick: () => {
+      const st = this.s;
+      const here = st.world.sites[this.app.place]?.b[b.id] ? this.app.place : Object.entries(st.world.sites).filter(([, x]) => (x.b[b.id] ?? 0) > 0).sort((x, y) => (y[1].b[b.id] ?? 0) - (x[1].b[b.id] ?? 0))[0]?.[0];
+      if (here) this.app.openFacility(here, b.id); else this.game.toast('Noch keine Anlage dieses Typs gebaut.', 'info');
+    } }, ico('info', 13), ' Details');
     const kindLbl = { producer: 'Produzent', converter: 'Umwandler', booster: 'Verstärker', storage: 'Speicher' }[b.kind];
-    const meta = h('div', { class: 'bmeta' }, h('span', { class: 'pill' }, kindLbl));
+    const meta = h('div', { class: 'bmeta' }, h('span', { class: 'pill' }, kindLbl), det);
     if (b.kind === 'converter') meta.append(h('span', { class: 'pill' }, 'verbraucht: ', ...Object.keys(b.cons).map((r) => h('span', { class: 'cg', title: resName(r), style: `color:${RES_BY_ID[r]?.color}` }, resGlyph(r, 12)))));
     const right = h('div', { class: 'bbuy' }, costEl, buyBtn);
     const card = h('div', { class: `card bcard${unlocked ? '' : ' locked'}` },

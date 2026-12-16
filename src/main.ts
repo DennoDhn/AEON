@@ -40,7 +40,7 @@ async function loadWorld(game: Game, app: App): Promise<void> {
   try {
     const mod = await import('./render/world');
     if (!mod.webglAvailable()) throw new Error('WebGL nicht verfügbar');
-    const world = new mod.World(canvas, () => game.state, () => game.rates.valueRate.log10());
+    const world = new mod.World(canvas, () => game.state, () => game.rates.valueRate.log10(), () => game.rates);
     app.world = world;
     world.start();
   } catch (e) {

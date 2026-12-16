@@ -3,8 +3,9 @@ import type { Effect } from '../content/effects';
 import type { LayerId } from '../content/prestige';
 import { LAYERS } from '../content/prestige';
 import { RESOURCES } from '../content/resources';
+import { createWorld, type WorldState } from './world';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export type CondOp = '>' | '>=' | '<' | '<=';
 export type RuleCond =
@@ -130,6 +131,8 @@ export interface GameState {
     eventsSeen: number;
     projectStages: number;
   };
+  /** spatial layer: sites, infrastructure, governors (engine/world.ts) */
+  world: WorldState;
   log: LogEntry[];
 }
 
@@ -192,6 +195,7 @@ export function createState(seed = Math.floor(Math.random() * 2 ** 31), now = Da
     events: { active: null, next: 150, decided: 0, streak: 0 },
     exp: { discovered: [0, 1, 2, 3], nextIndex: 4, active: [], done: 0, colonized: [] },
     stats: { clicks: 0, bought: 0, researched: 0, maxEra: 1, eraTimes: { 1: 0 }, bestRun: emptyLayerRecord(() => 0), eventsSeen: 0, projectStages: 0 },
+    world: createWorld(),
     log: [],
   };
 }

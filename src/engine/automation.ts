@@ -11,6 +11,7 @@ import { performPrestige, prestigeGain } from './prestige';
 import { advanceEra, availableTechs, canAdvanceEra, contributeProject, eraRequirements, projectsUnlocked, research, techCost, techStatus } from './progression';
 import { canAfford } from './economy';
 import type { AbilityId, CondOp, GameState, Rule, RuleCond } from './state';
+import { tickGovernors } from './world';
 
 export interface AutoHooks {
   useAbility?: (id: AbilityId) => void;
@@ -191,6 +192,8 @@ export function tickAutomation(s: GameState, hooks: AutoHooks = {}, rep: AutoRep
       }
     }
   }
+  // governors (Verwaltung) manage their sites before purchases
+  tickGovernors(s);
   let rates = computeRates(s, 1);
   if (s.auto.protectGoal && m.features.has('autobuyer')) {
     goalProtection(s, rates);

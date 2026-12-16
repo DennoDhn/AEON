@@ -453,7 +453,7 @@ export class Planet {
           vec3 ground = mix(uLand, uLand2, smoothstep(0.3, 0.7, fbm3(p * 6.0 + 2.0)));
           vec3 ocean = uOcean * (0.6 + 0.6 * h);
           float ice = smoothstep(uIce, uIce + 0.08, abs(p.y) + h * 0.1);
-          vec3 col = mix(mix(ocean, ground, land), vec3(0.92, 0.95, 1.0), ice);
+          vec3 col = mix(mix(ocean, ground, land), vec3(0.70, 0.76, 0.84), ice);
           vec3 V = normalize(cameraPosition - vW);
           vec3 N = normalize(vN);
           float d = dot(N, uSun);

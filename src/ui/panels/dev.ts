@@ -11,7 +11,7 @@ import { LAYERS, type LayerId } from '../../content/prestige';
 import { PRODUCIBLE, RESOURCES } from '../../content/resources';
 import { TECHS } from '../../content/techs';
 import {
-  buildProfile, completeChallenges, completeProjects, grantArtifacts, grantBuildings, grantPrestige, markTest, modifyResource, PROFILES,
+  buildProfile, exploreWorld, openWorld, completeChallenges, completeProjects, grantArtifacts, grantBuildings, grantPrestige, markTest, modifyResource, PROFILES,
   resetSubsystem, scaleAllResources, setEra, unlockAchievements, unlockTechs, type ProfileId, type ResOp, type Subsystem,
 } from '../../dev/tools';
 import { getMods, markDirty } from '../../engine/modifiers';
@@ -26,9 +26,11 @@ import { evolutionDef, type SeqDef } from '../sequences';
 import type { SfxId } from '../app';
 import type { FxToggles } from '../../render/world';
 import { PROJECTS } from '../../content/projects';
-import { BUILDINGS } from '../../content/buildings';
+import { BUILDINGS, BLD_BY_ID } from '../../content/buildings';
+import { GOVERNANCE, LEVEL_NAMES, NODES, NODE_BY_ID } from '../../content/atlas';
+import { accepts, emptySite, governedBy, isOpen, manageExpansion, manageSites, placeUnits, setGov, siteCapacity, siteLoad, touchWorld } from '../../engine/world';
 
-type Tab = 'res' | 'unlock' | 'time' | 'gfx' | 'media' | 'diag' | 'profiles';
+type Tab = 'res' | 'unlock' | 'world' | 'time' | 'gfx' | 'media' | 'diag' | 'profiles';
 
 const FX_LABEL: Record<keyof FxToggles, string> = { bloom: 'Bloom', particles: 'Partikel', post: 'Nachbearbeitung', lens: 'Gravitationslinse', shadows: 'Schatten' };
 
@@ -54,16 +56,67 @@ export class DevPanel extends Panel {
     this.el.append(h('div', { class: 'card warn-card' }, h('b', null, 'Entwicklerwerkzeuge'),
       h('p', { class: 'small' }, 'Jede Manipulation legt vorher automatisch einen Wiederherstellungspunkt an und markiert den Spielstand dauerhaft als Testprofil. Für gefahrloses Testen den Testslot verwenden (Einstellungen → Spielstände).'),
       s.meta.isTest ? h('p', { class: 'small warn' }, `Dieser Stand ist ein Testprofil: ${s.meta.testReason}`) : null));
-    this.el.append(seg<Tab>([['res', 'Ressourcen'], ['unlock', 'Freischalten'], ['time', 'Zeit'], ['gfx', 'Grafik & Welt'], ['media', 'Sequenzen & Audio'], ['diag', 'Diagnose'], ['profiles', 'Testprofile']], this.tab, (v) => { this.tab = v; this.invalidate(); }));
+    this.el.append(seg<Tab>([['res', 'Ressourcen'], ['unlock', 'Freischalten'], ['world', 'Welt'], ['time', 'Zeit'], ['gfx', 'Grafik & Welt'], ['media', 'Sequenzen & Audio'], ['diag', 'Diagnose'], ['profiles', 'Testprofile']], this.tab, (v) => { this.tab = v; this.invalidate(); }));
     if (this.tab !== 'gfx' && this.preview) { this.preview.dispose(); this.preview = null; }
     if (this.busy) this.el.append(h('p', { class: 'warn' }, this.busy));
     if (this.tab === 'res') this.resTab();
     else if (this.tab === 'unlock') this.unlockTab();
+    else if (this.tab === 'world') this.worldTab();
     else if (this.tab === 'time') this.timeTab();
     else if (this.tab === 'gfx') this.gfxTab();
     else if (this.tab === 'media') this.mediaTab();
     else if (this.tab === 'diag') this.diagTab();
     else this.profilesTab();
+  }
+
+  private wsel = 's_base';
+  private wbid = '';
+
+  /** World: jump to any place, explore/open, add units to a site, governor tests. */
+  private worldTab(): void {
+    const s = this.s;
+    this.el.append(h('div', { class: 'section-title' }, 'Orte'));
+    const tbl = h('div', { class: 'dev-nodes' });
+    for (const n of NODES) {
+      tbl.append(h('div', { class: `dev-node${this.wsel === n.id ? ' on' : ''}`, style: `padding-left:${8 + (['multiverse', 'universe', 'galaxy', 'system', 'planet', 'continent', 'region', 'site'].indexOf(n.level)) * 10}px` },
+        h('button', { class: 'link', onclick: () => { this.wsel = n.id; this.invalidate(); } }, n.name),
+        h('span', { class: 'tiny muted' }, `${LEVEL_NAMES[n.level]} · Z${n.era}${n.level === 'site' ? ` · ${isOpen(s, n.id) ? `${siteLoad(s, n.id)}/${siteCapacity(s, n.id)}` : s.world.known[n.id] ? 'erkundet' : '—'}` : ''}${s.world.gov[n.id] ? ' · verwaltet' : ''}`),
+        h('button', { class: 'btn tiny', onclick: () => { this.app.world ? this.app.world.showNode(n.id, true) : this.app.go(n.id); } }, 'Ansehen')));
+    }
+    this.el.append(tbl);
+    const sel = NODE_BY_ID[this.wsel];
+    if (sel) {
+      this.el.append(h('div', { class: 'section-title' }, `Auswahl: ${sel.name}`));
+      const row = h('div', { class: 'row wrap' });
+      if (sel.level === 'site') {
+        row.append(
+          h('button', { class: 'btn sm', onclick: () => void this.act(`Erkundet: ${sel.name}`, () => { this.s.world.known[sel.id] = 1; }) }, 'Erkunden (sofort)'),
+          h('button', { class: 'btn sm', onclick: () => void this.act(`Erschlossen: ${sel.name}`, () => { this.s.world.known[sel.id] = 1; if (!this.s.world.sites[sel.id]) this.s.world.sites[sel.id] = emptySite(); }) }, 'Erschließen (kostenlos)'));
+        const bsel = h('select', { class: 'inp', onchange: (e: Event) => { this.wbid = (e.target as HTMLSelectElement).value; } }, ...BUILDINGS.filter((b) => accepts(sel.id, b)).map((b) => h('option', { value: b.id, selected: b.id === this.wbid }, `${b.name} (Z${b.era})`)));
+        if (!this.wbid || !accepts(sel.id, BLD_BY_ID[this.wbid]!)) this.wbid = (bsel.firstElementChild as HTMLOptionElement | null)?.value ?? '';
+        row.append(bsel, ...[1, 10, 100].map((k) => h('button', { class: 'btn sm', onclick: () => void this.act(`+${k} ${BLD_BY_ID[this.wbid]?.name} in ${sel.name}`, () => {
+          if (!this.s.world.sites[sel.id]) return;
+          this.s.buildings[this.wbid] = (this.s.buildings[this.wbid] ?? 0) + k;
+          placeUnits(this.s, this.wbid, k, sel.id);
+          touchWorld(this.s);
+        }) }, `+${k} hier`)));
+        row.append(h('span', { class: 'tiny muted' }, `Verwaltet durch: ${governedBy(s, sel.id) ?? '—'}`));
+      }
+      row.append(h('button', { class: 'btn sm', onclick: () => void this.act(`${GOVERNANCE[sel.level].name} ${s.world.gov[sel.id] ? 'aus' : 'an'}: ${sel.name}`, () => {
+        const on = !this.s.world.gov[sel.id];
+        if (!setGov(this.s, sel.id, on)) this.app.toast(`${GOVERNANCE[sel.level].name} erst ab Zeitalter ${GOVERNANCE[sel.level].era}`, 'warn');
+      }) }, `${GOVERNANCE[sel.level].name} umschalten`));
+      this.el.append(row);
+    }
+    this.el.append(h('div', { class: 'section-title' }, 'Gesamte Welt'));
+    this.el.append(h('div', { class: 'row wrap' },
+      h('button', { class: 'btn sm', onclick: () => void this.act('Alle sichtbaren Gebiete erkundet', () => { exploreWorld(this.s); }) }, 'Alles erkunden'),
+      h('button', { class: 'btn sm', onclick: () => void this.act(`Welt bis Zeitalter ${this.s.era} erschlossen`, () => { openWorld(this.s, this.s.era); }, true) }, 'Alles erschließen + neu verteilen'),
+      h('button', { class: 'btn sm', onclick: () => void this.act('Verwaltungsdurchlauf (alle Standorte)', () => {
+        const n = manageSites(this.s, Object.keys(this.s.world.sites), { frac: 0.5, expand: true, specialize: true });
+        const e = manageExpansion(this.s, 'mv', 0.5);
+        this.app.toast(`${n} Verwaltungsaktionen${e ? ' + Expansion' : ''}`, 'info');
+      }) }, 'Verwaltung jetzt ausführen')));
   }
 
   /** Wrap a manipulation: backup, mutate, mark, refresh. */

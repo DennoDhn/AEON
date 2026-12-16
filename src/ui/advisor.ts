@@ -17,16 +17,18 @@ import { TECH_BY_ID } from '../content/techs';
 import { ABILITIES, abilityReady } from '../engine/sim';
 import type { AbilityId, GameState } from '../engine/state';
 import { fmt, fmtTime } from './dom';
+import { GOVERNANCE, NODE_BY_ID, SITES } from '../content/atlas';
+import { canOpen, canScan, govUnlocked, siteCapacity, siteLoad } from '../engine/world';
 
 export interface Hint {
   id: string;
   /** lower = more important */
   prio: number;
-  kind: 'goal' | 'problem' | 'build' | 'research' | 'prestige' | 'automation' | 'ability' | 'project';
+  kind: 'goal' | 'problem' | 'build' | 'research' | 'prestige' | 'automation' | 'ability' | 'project' | 'world';
   title: string;
   why: string;
   res?: string;
-  action?: { label: string; run: 'advance' | 'build' | 'research' | 'prestige' | 'automation' | 'expansion' | `ability:${AbilityId}` | `buy:${string}` };
+  action?: { label: string; run: 'advance' | 'build' | 'research' | 'prestige' | 'automation' | 'expansion' | `ability:${AbilityId}` | `buy:${string}` | `place:${string}` };
 }
 
 const lv = (r: string) => RES_BY_ID[r]?.lv ?? 0;
@@ -148,6 +150,30 @@ export function advise(s: GameState, rates: Rates): Hint[] {
   // 7 – automation available but idle
   if (hasFeature(s, 'autobuyer') && (!s.auto.master || !Object.values(s.auto.autobuy).some(Boolean))) {
     out.push({ id: 'auto', prio: 3, kind: 'automation', title: 'Autokäufer ungenutzt', why: 'Die Automatisierung ist erforscht, aber für kein Gebäude aktiv. Aktiviere sie, damit dein Netz auch ohne dich wächst.', action: { label: 'Automatik öffnen', run: 'automation' } });
+  }
+
+  // 7b – the world: crowded sites, places to explore / open, governance
+  const open = Object.keys(s.world.sites);
+  let load = 0, cap = 0, worst: string | null = null, wr = 0;
+  for (const id of open) {
+    const n = NODE_BY_ID[id];
+    if (!n?.eras || s.era > n.eras[1]) continue;
+    const l = siteLoad(s, id), c = siteCapacity(s, id);
+    load += l; cap += c;
+    if (c > 0 && l / c > wr) { wr = l / c; worst = id; }
+  }
+  const openable = SITES.find((x) => canOpen(s, x.id).ok);
+  const scannable = SITES.find((x) => canScan(s, x.id).ok);
+  if (openable) {
+    out.push({ id: `open-${openable.id}`, prio: cap && load > cap ? 1.8 : 3.2, kind: 'world', title: `Gebiet erschließbar: ${openable.name}`, why: `${openable.desc} Mehr Fläche${openable.deposits ? ' und ergiebige Vorkommen' : ''} für neue Anlagen.`, action: { label: 'Gebiet öffnen', run: `place:${openable.id}` } });
+  } else if (scannable && !s.world.scan) {
+    out.push({ id: `scan-${scannable.id}`, prio: cap && load > cap * 0.85 ? 2 : 3.8, kind: 'world', title: `Unerforschtes Gebiet: ${scannable.name}`, why: 'Eine Expedition vermisst neue Standorte. Erst danach können sie erschlossen werden.', action: { label: 'Erkunden', run: `place:${scannable.id}` } });
+  }
+  if (worst && wr > 1) {
+    out.push({ id: 'crowded', prio: 1.6, kind: 'problem', title: `${NODE_BY_ID[worst]!.name} ist überbelegt`, why: `${siteLoad(s, worst)} Anlagen auf ${siteCapacity(s, worst)} Plätzen – die überzähligen arbeiten nur mit halber Leistung. Fläche ausbauen, Anlagen verlagern oder neue Gebiete erschließen.`, action: { label: 'Standort verwalten', run: `place:${worst}` } });
+  }
+  if (govUnlocked(s, 'region') && !Object.keys(s.world.gov).length && open.length >= 4) {
+    out.push({ id: 'gov', prio: 4, kind: 'automation', title: `${GOVERNANCE.region.name} verfügbar`, why: 'Lass ganze Regionen selbst verwalten: Modernisierung, Infrastruktur, Spezialisierung, Erkundung und Erschließung.', action: { label: 'Region öffnen', run: `place:${NODE_BY_ID[open[open.length - 1]!]!.parent}` } });
   }
 
   // 8 – megaproject waiting

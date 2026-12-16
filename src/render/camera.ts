@@ -44,6 +44,9 @@ export class CameraRig {
   shake = 0;
   /** called when the user taps (not drags) on the canvas */
   onTap: ((x: number, y: number) => void) | null = null;
+  /** called when the user keeps zooming out at the far limit (go up one map level) */
+  onZoomOut: (() => void) | null = null;
+  private outPress = 0;
 
   constructor(public camera: THREE.PerspectiveCamera, private el: HTMLElement) {
     this.bind();
@@ -91,6 +94,10 @@ export class CameraRig {
 
   update(dt: number, reduced: boolean): void {
     if (this.free) { this.updateFree(dt); return; }
+    if (this.outPress > 0) {
+      if (this.outPress >= 3) { this.outPress = 0; this.onZoomOut?.(); }
+      this.outPress = Math.max(0, this.outPress - dt * 1.5);
+    }
     this.idle += dt;
     if (this.flight) {
       const f = this.flight;
@@ -202,7 +209,10 @@ export class CameraRig {
       } else if (pts.size === 2) {
         const [a, b] = [...pts.values()];
         const d = Math.hypot(a!.x - b!.x, a!.y - b!.y);
-        if (pinch) this.dist *= pinch / Math.max(1, d);
+        if (pinch) {
+          if (d < pinch - 1 && this.dist >= this.limits.maxDist * 0.98) this.outPress += (pinch - d) * 0.03;
+          this.dist *= pinch / Math.max(1, d);
+        }
         pinch = d;
         const m = { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 };
         if (mid) this.pan(m.x - mid.x, m.y - mid.y);
@@ -213,6 +223,7 @@ export class CameraRig {
     });
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
+      if (e.deltaY > 0 && this.dist >= this.limits.maxDist * 0.98) this.outPress += 0.8;
       this.dist *= 1 + Math.sign(e.deltaY) * Math.min(0.25, Math.abs(e.deltaY) * 0.0012 + 0.04);
       this.idle = 0;
       if (this.flight) this.cancelFlight();

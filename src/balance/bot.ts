@@ -20,6 +20,8 @@ import { advanceEra, availableTechs, canAdvanceEra, contributeProject, eraRequir
 import { feedsGoal, goalTargets, protectedGoalResources } from '../engine/automation';
 import { abilityReady, click, tick, useAbility } from '../engine/sim';
 import type { GameState } from '../engine/state';
+import { manageExpansion, manageSites } from '../engine/world';
+import { ROOT } from '../content/atlas';
 
 export type BotKind = 'active' | 'casual' | 'idle' | 'researcher' | 'industrialist' | 'optimizer' | 'prestiger' | 'random';
 
@@ -109,6 +111,10 @@ export function botAct(s: GameState, p: BotProfile, rng: Rng, st: BotStats): boo
     if (st.eraReached[s.era] === undefined) st.eraReached[s.era] = s.time.played;
     progressed = true;
   }
+  // spatial play (what a player does in the world view): explore and open
+  // areas, expand crowded sites, modernise, build infrastructure, specialise
+  if (manageExpansion(s, ROOT, 0.35)) progressed = true;
+  if (manageSites(s, Object.keys(s.world.sites), { frac: 0.3, expand: true, specialize: p.kind !== 'random' }) > 0) progressed = true;
   // research
   const doResearch = () => {
     for (let guard = 0; guard < 40; guard++) {

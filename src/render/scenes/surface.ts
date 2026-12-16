@@ -54,7 +54,8 @@ abstract class SurfaceScene extends EraScene {
     this.scene.add(skyDome(ctx.u, c.sky));
     this.environment(...c.env, 1);
     lightRig(this.scene, c.light.sky, c.light.ground, c.light.key, c.light.keyI, c.light.dir, ctx.shadows);
-    this.terrain = new Terrain(ctx.u, { ...c.terrain, size: 420, seg: ctx.detail >= 1 ? 200 : ctx.detail > 0.5 ? 140 : 90, seed: this.era * 7 });
+    const v = ctx.variant ?? 0;
+    this.terrain = new Terrain(ctx.u, { ...c.terrain, size: 420, seg: ctx.detail >= 1 ? 200 : ctx.detail > 0.5 ? 140 : 90, seed: this.era * 7 + v * 131 });
     this.scene.add(this.terrain.mesh);
     this.materials(c.palette);
 
@@ -75,15 +76,21 @@ abstract class SurfaceScene extends EraScene {
     // districts: this era's buildings inside, the previous era's on the outskirts
     const placed: { x: number; z: number; rad: number }[] = [{ x: 0, z: 0, rad: 9 }];
     const h = (x: number, z: number) => this.terrain.height(x, z);
-    const own = BUILDINGS_BY_ERA[this.era]!.map((b) => ({ id: b.id, kind: b.kind, scale: KIND_SCALE[b.kind] ?? 1 }));
+    // a site shows every building era it can hold: this era (and newer) in the
+    // centre districts, older eras on the outskirts
+    const [e0, e1] = ctx.siteEras ?? [this.era - 1, this.era];
+    const ownEras: number[] = [], oldEras: number[] = [];
+    for (let e = Math.max(1, e0); e <= e1; e++) (e >= this.era ? ownEras : oldEras).push(e);
+    if (!ownEras.length) ownEras.push(this.era);
+    const own = ownEras.flatMap((e) => BUILDINGS_BY_ERA[e]!).map((b) => ({ id: b.id, kind: b.kind, scale: KIND_SCALE[b.kind] ?? 1 }));
     this.ownIds = own.map((b) => b.id);
     this.own = this.field(ctx.cap, 75);
-    for (const t of districtLayout(own, { rMin: 15, rMax: 105, cap: ctx.cap, seed: this.era * 101, height: h, placed, avoid: this.avoid.bind(this) })) this.own.add(t);
-    if (this.era > 1) {
-      const old = BUILDINGS_BY_ERA[this.era - 1]!.map((b) => ({ id: b.id, kind: b.kind, scale: (KIND_SCALE[b.kind] ?? 1) * 0.85 }));
+    for (const t of districtLayout(own, { rMin: 15, rMax: 105, cap: ctx.cap, seed: this.era * 101 + v * 17, height: h, placed, avoid: this.avoid.bind(this) })) this.own.add(t);
+    if (oldEras.length) {
+      const old = oldEras.flatMap((e) => BUILDINGS_BY_ERA[e]!).map((b) => ({ id: b.id, kind: b.kind, scale: (KIND_SCALE[b.kind] ?? 1) * 0.85 }));
       this.oldIds = old.map((b) => b.id);
       this.old = this.field(Math.max(4, Math.round(ctx.cap / 3)), 60);
-      for (const t of districtLayout(old, { rMin: 95, rMax: 160, cap: Math.max(4, Math.round(ctx.cap / 3)), seed: this.era * 57, height: h, placed, sectorOffset: 0.4, avoid: this.avoid.bind(this) })) this.old.add(t);
+      for (const t of districtLayout(old, { rMin: 95, rMax: 160, cap: Math.max(4, Math.round(ctx.cap / 3)), seed: this.era * 57 + v * 7, height: h, placed, sectorOffset: 0.4, avoid: this.avoid.bind(this) })) this.old.add(t);
     }
     this.energy = new Streams(ctx.u, { color: c.palette.glow, color2: c.palette.accent, size: 0.35, perPath: 3, speed: 0.22, arc: 0.18 });
     this.scene.add(this.energy.points);
@@ -98,6 +105,8 @@ abstract class SurfaceScene extends EraScene {
   }
 
   protected avoid(_x: number, _z: number): boolean { return false; }
+  protected override hubPos(): THREE.Vector3 { return new THREE.Vector3(0, this.hero.position.y + 6 * this.hero.scale.y, 0); }
+  protected override edgePos(k: number): THREE.Vector3 { const a = 2.4 + k * 0.7; const x = Math.cos(a) * 150, z = Math.sin(a) * 150; return new THREE.Vector3(x, this.terrain.height(x, z) + 14, z); }
   protected abstract decorate(ctx: Ctx): void;
   protected abstract emitters(): void;
 
@@ -154,8 +163,8 @@ abstract class SurfaceScene extends EraScene {
     return out;
   }
   protected idsOfKind(kinds: string[], f: 'own' | 'old' = 'own'): string[] {
-    const list = f === 'own' ? BUILDINGS_BY_ERA[this.era]! : BUILDINGS_BY_ERA[this.era - 1]!;
-    return list.filter((b) => kinds.includes(b.kind)).map((b) => b.id);
+    const ids = f === 'own' ? this.ownIds : this.oldIds;
+    return BUILDINGS_BY_ERA.flat().filter((b) => ids.includes(b.id) && kinds.includes(b.kind)).map((b) => b.id);
   }
 }
 

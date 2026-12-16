@@ -7,6 +7,8 @@ import { BUILDINGS } from '../../content/buildings';
 import type { CamLimits, CamPose } from '../camera';
 import { disposeObject, materialSet, type Palette, type SharedUniforms } from '../kit';
 import { ModelField } from '../field';
+import { Streams } from '../fx';
+import type { Level } from '../../content/atlas';
 
 export interface Snap {
   era: number;
@@ -21,7 +23,41 @@ export interface Snap {
   logV: number;
   /** dev stress multiplier for building counts */
   stress: number;
+  /** site being shown (b then holds that site's counts) */
+  site?: string;
+  /** aggregate map data (atlas scenes) */
+  atlas?: AtlasSnap;
+  /** visible production flows inside a site */
+  flows?: Flow[];
 }
+
+export interface AtlasChild {
+  id: string;
+  name: string;
+  level: Level;
+  /** opened (sites) / contains opened sites (aggregates) */
+  open: boolean;
+  /** explored or discoverable */
+  known: boolean;
+  /** not yet reachable in this era */
+  locked: boolean;
+  /** being explored right now */
+  scanning: boolean;
+  units: number;
+  /** log10 production value (−Infinity = none) */
+  value: number;
+  color: string;
+  pos: [number, number];
+  /** dominant building models (kind, units) */
+  top: { id: string; kind: string; n: number }[];
+  /** child holds sites of these scene eras (render hint) */
+  scene: number;
+}
+
+export interface AtlasSnap { node: string; level: Level; era: number; children: AtlasChild[] }
+
+/** a resource moving between two building groups of a site ('hub' = site centre, 'in'/'out' = transport to other sites) */
+export interface Flow { from: string; to: string; color: string; w: number }
 
 export interface Ctx {
   u: SharedUniforms;
@@ -30,7 +66,13 @@ export interface Ctx {
   cap: number;
   shadows: boolean;
   renderer: THREE.WebGLRenderer;
+  /** per-site variation (terrain, layout) */
+  variant?: number;
+  /** building eras shown in a site view */
+  siteEras?: [number, number];
 }
+
+export interface Anchor { id: string; p: THREE.Vector3; h: number; n?: number }
 
 export interface Focusable { id: string; p: THREE.Vector3; h: number }
 
@@ -64,6 +106,43 @@ export abstract class EraScene {
     for (const f of this.fields) f.update(_dt, cam);
   }
   pulse(): void { /* optional */ }
+
+  /** points of interest for interactive labels (building groups / child places) */
+  anchors(): Anchor[] {
+    const out: Anchor[] = [];
+    for (const f of this.fields) for (const g of f.groups()) out.push({ id: g.id, p: g.p.clone().setY(g.p.y + g.h * 1.15 + 1.5), h: g.h, n: g.shown });
+    return out;
+  }
+
+  /** where production flows start/end for 'hub' / 'in' / 'out' */
+  protected hubPos(): THREE.Vector3 { return new THREE.Vector3(0, 8, 0); }
+  protected edgePos(k: number): THREE.Vector3 { const a = 2.4 + k * 0.7; return new THREE.Vector3(Math.cos(a) * 150, 20, Math.sin(a) * 150); }
+
+  private flowFx = new Map<string, Streams>();
+  /** show resource flows between building groups (colour per resource) */
+  setFlows(flows: Flow[]): void {
+    const groups = new Map<string, THREE.Vector3>();
+    for (const f of this.fields) for (const g of f.groups()) groups.set(g.id, g.p.clone().setY(g.p.y + g.h * 0.55));
+    const pos = (id: string, k: number): THREE.Vector3 | null => id === 'hub' ? this.hubPos() : id === 'in' || id === 'out' ? this.edgePos(k) : groups.get(id) ?? null;
+    const byColor = new Map<string, [THREE.Vector3, THREE.Vector3][]>();
+    flows.forEach((f, k) => {
+      const a = pos(f.from, k), b = pos(f.to, k);
+      if (!a || !b || a.distanceTo(b) < 1) return;
+      const list = byColor.get(f.color) ?? [];
+      for (let i = 0; i < Math.max(1, Math.round(f.w)); i++) list.push([a, b]);
+      byColor.set(f.color, list);
+    });
+    for (const [c, st] of this.flowFx) if (!byColor.has(c)) { st.setPaths([]); }
+    for (const [c, paths] of byColor) {
+      let st = this.flowFx.get(c);
+      if (!st) {
+        st = new Streams(this.ctx.u, { color: c, color2: '#ffffff', size: 0.55, perPath: 4, speed: 0.12, arc: 0.12 });
+        this.flowFx.set(c, st);
+        this.scene.add(st.points);
+      }
+      st.setPaths(paths, this.ctx.particles);
+    }
+  }
 
   focusables(): Focusable[] {
     const out: Focusable[] = [];

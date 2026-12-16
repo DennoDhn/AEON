@@ -10,6 +10,8 @@ import { RESOURCES } from '../content/resources';
 import { TECH_BY_ID } from '../content/techs';
 import { markDirty } from '../engine/modifiers';
 import { createState, SAVE_VERSION, type GameState } from '../engine/state';
+import { NODE_BY_ID, SITES } from '../content/atlas';
+import { emptySite, type SiteState } from '../engine/world';
 
 export const EXPORT_PREFIX = 'AEON1:';
 
@@ -66,6 +68,23 @@ export const MIGRATIONS: Record<number, Migration> = {
     r.paused = isObj(r.paused) ? r.paused : {};
     if (isObj(r.auto)) { r.auto.protectGoal ??= true; r.auto.goalPaused ??= []; }
     r.version = 4;
+    return r;
+  },
+  4: (r) => {
+    // v4: no spatial layer. Players keep everything: all sites of eras already
+    // reached are explored and opened (free), buildings are distributed onto
+    // them by the engine's placement on first use (engine/world syncWorld).
+    const era = Math.max(1, Math.floor(num(r.era, 1)));
+    const sites: Record<string, unknown> = {};
+    const known: Record<string, 1> = {};
+    for (const x of SITES) {
+      if (x.home || x.era < era || (x.era === era && (x.open?.i ?? 0) === 0)) {
+        sites[x.id] = { b: {}, lv: {}, mode: {}, off: {}, spec: null, infra: { grid: 0, logi: 0, area: 0 } };
+        known[x.id] = 1;
+      }
+    }
+    r.world = { sites, known, scan: null, gov: {}, legacy: true, prio: {}, view: 's_base' };
+    r.version = 5;
     return r;
   },
 };
@@ -149,8 +168,39 @@ export function revive(rawIn: Raw): GameState {
   if (!Array.isArray(s.exp.discovered) || !s.exp.discovered.length) s.exp.discovered = [...d.exp.discovered];
   if (!Array.isArray(s.exp.active)) s.exp.active = [];
   if (!Array.isArray(s.exp.colonized)) s.exp.colonized = [];
+  s.world = reviveWorld(raw.world, s.world);
   markDirty(s);
   return s;
+}
+
+function reviveWorld(raw: Raw, d: GameState['world']): GameState['world'] {
+  if (!isObj(raw)) return d;
+  const w: GameState['world'] = { ...d, sites: {}, known: {}, gov: {}, prio: {}, scan: null };
+  const intRec = (x: unknown, max = 1e12): Record<string, number> => {
+    const o: Record<string, number> = {};
+    if (isObj(x)) for (const [k, v] of Object.entries(x)) { const n = Math.max(0, Math.min(max, Math.floor(num(v)))); if (n > 0 && BLD_BY_ID[k]) o[k] = n; }
+    return o;
+  };
+  if (isObj(raw.sites)) for (const [id, v] of Object.entries(raw.sites)) {
+    if (NODE_BY_ID[id]?.level !== 'site' || !isObj(v)) continue;
+    const st: SiteState = emptySite();
+    st.b = intRec(v.b);
+    st.lv = intRec(v.lv, 5);
+    if (isObj(v.mode)) for (const [k, m] of Object.entries(v.mode)) if (BLD_BY_ID[k] && (m === 1 || m === -1)) st.mode[k] = m;
+    if (isObj(v.off)) for (const k of Object.keys(v.off)) if (BLD_BY_ID[k]) st.off[k] = 1;
+    st.spec = typeof v.spec === 'string' ? v.spec : null;
+    if (isObj(v.infra)) for (const k of ['grid', 'logi', 'area'] as const) st.infra[k] = Math.max(0, Math.min(10, Math.floor(num(v.infra[k]))));
+    w.sites[id] = st;
+  }
+  for (const x of SITES) if (x.home && !w.sites[x.id]) w.sites[x.id] = emptySite();
+  if (isObj(raw.known)) for (const k of Object.keys(raw.known)) if (NODE_BY_ID[k]) w.known[k] = 1;
+  for (const k of Object.keys(w.sites)) w.known[k] = 1;
+  if (isObj(raw.gov)) for (const k of Object.keys(raw.gov)) if (NODE_BY_ID[k]) w.gov[k] = 1;
+  if (isObj(raw.prio)) for (const [k, v] of Object.entries(raw.prio)) if (BLD_BY_ID[k] && (v === 1 || v === -1)) w.prio[k] = v;
+  if (isObj(raw.scan) && NODE_BY_ID[raw.scan.id as string] && !w.known[raw.scan.id as string]) w.scan = { id: raw.scan.id as string, left: Math.max(0, num(raw.scan.left)), total: Math.max(1, num(raw.scan.total, 1)) };
+  w.legacy = raw.legacy !== false;
+  w.view = typeof raw.view === 'string' && NODE_BY_ID[raw.view] ? raw.view : d.view;
+  return w;
 }
 
 function structuredCloneSafe<T>(x: T): T {

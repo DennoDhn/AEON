@@ -234,7 +234,7 @@ export class DimensionalScene extends EraScene {
   private branes: THREE.Mesh[] = [];
   private shards!: Orbits;
   private rifts!: Streams;
-  private anchors: THREE.Vector3[] = [];
+  private isleAnchors: THREE.Vector3[] = [];
   private sig = '';
   private shock!: Shockwave;
 
@@ -266,7 +266,7 @@ export class DimensionalScene extends EraScene {
       const s = i === 0 ? 2.6 : 1.0 + r() * 0.9;
       m.compose(p, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6), new THREE.Vector3(s, s * (0.8 + r() * 0.5), s));
       this.islands.setMatrixAt(i, m);
-      this.anchors.push(p.clone().setY(p.y + 0.2));
+      this.isleAnchors.push(p.clone().setY(p.y + 0.2));
     }
     this.scene.add(this.islands);
     // intersecting branes
@@ -280,7 +280,7 @@ export class DimensionalScene extends EraScene {
     this.ids = BUILDINGS_BY_ERA[10]!.map((b) => b.id);
     this.f = this.field(ctx.cap, 80);
     const tps = types(10, 1.1);
-    for (const t of clusterLayout(tps, this.anchors.slice(1), { spread: 6, cap: ctx.cap, seed: 1010, flatY: 0 })) this.f.add(t);
+    for (const t of clusterLayout(tps, this.isleAnchors.slice(1), { spread: 6, cap: ctx.cap, seed: 1010, flatY: 0 })) this.f.add(t);
     this.shards = new Orbits(ctx.u, 0.5);
     this.scene.add(this.shards.points);
     this.rifts = new Streams(ctx.u, { color: '#6dffe7', color2: '#ff8af0', size: 0.6, perPath: 10, speed: 0.15, arc: 0.25 });
@@ -315,7 +315,7 @@ export class DimensionalScene extends EraScene {
       }
       this.shards.set(orb, tilt, col);
       const paths: [THREE.Vector3, THREE.Vector3][] = [];
-      for (let i = 1; i < this.anchors.length; i++) if ((this.f.positions(this.ids[(i - 1) % this.ids.length]!, 1)[0])) paths.push([this.anchors[0]!.clone().setY(this.anchors[0]!.y + 4), this.anchors[i]!.clone().setY(this.anchors[i]!.y + 3)]);
+      for (let i = 1; i < this.isleAnchors.length; i++) if ((this.f.positions(this.ids[(i - 1) % this.ids.length]!, 1)[0])) paths.push([this.isleAnchors[0]!.clone().setY(this.isleAnchors[0]!.y + 4), this.isleAnchors[i]!.clone().setY(this.isleAnchors[i]!.y + 3)]);
       this.rifts.setPaths(paths, this.ctx.particles);
     }
   }

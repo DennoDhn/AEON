@@ -9,6 +9,7 @@ import { LAYERS } from '../content/prestige';
 import { PRODUCIBLE, RES_BY_ID } from '../content/resources';
 import { getMods, milestoneLog, type Mods } from './modifiers';
 import type { GameState } from './state';
+import { effective, placeUnits, removeUnits, touchWorld, type Effective } from './world';
 
 export interface Rates {
   prod: Record<string, Big>;
@@ -18,6 +19,8 @@ export interface Rates {
   bLog: Record<string, number>;
   /** per building, per output resource: final rate */
   bOut: Record<string, Record<string, Big>>;
+  /** per building, per input resource: final consumption rate */
+  bCons: Record<string, Record<string, Big>>;
   valueRate: Big;
   caps: Record<string, Big | null>;
   bottlenecks: string[];
@@ -59,9 +62,10 @@ export function boostDR(v: number): number {
 /** log10 of the per-unit compounding factor of non-energy storage buildings. */
 export const STORAGE_COMPOUND_LOG = Math.log10(1.15);
 
-export function capOf(s: GameState, res: string, m: Mods = getMods(s)): Big | null {
+export function capOf(s: GameState, res: string, m: Mods = getMods(s), E?: Effective): Big | null {
   const def = RES_BY_ID[res];
   if (!def || def.baseCap === undefined) return null;
+  const eff = E ?? effective(s);
   let total = Big.fromNumber(def.baseCap);
   let geo = 0;
   for (const b of BUILDINGS) {
@@ -69,7 +73,8 @@ export function capOf(s: GameState, res: string, m: Mods = getMods(s)): Big | nu
     const c = s.buildings[b.id] ?? 0;
     if (!st || !c) continue;
     const L = g(m.storage, 'all') + g(m.storage, `b:${b.id}`);
-    total = total.add(Big.fromNumber(st * c).mul(Big.pow10(L)));
+    // linear part: effective units (site logistics raise storage), compounding by raw count
+    total = total.add(Big.fromNumber(st * (eff.st[b.id] ?? c)).mul(Big.pow10(L)));
     // containment-type storage compounds (×1.15 per unit) so that late
     // capped resources can always reach their era targets
     if (res !== 'energy') geo += c * STORAGE_COMPOUND_LOG;
@@ -138,24 +143,27 @@ export function buildingLog(s: GameState, m: Mods, b: BuildingDef, gl: number, e
 export function computeRates(s: GameState, dt = 1, m: Mods = getMods(s)): Rates {
   const gl = globalLog(s, m);
   const { era: eraBoost, res: resBoost } = boostsPerEra(s, m);
-  const active = BUILDINGS.filter((b) => (s.buildings[b.id] ?? 0) > 0 && !s.paused[b.id] && (b.kind === 'producer' || b.kind === 'converter'));
+  // spatial layer: effective producing / consuming units per type (see engine/world.ts)
+  const E = effective(s);
+  const active = BUILDINGS.filter((b) => (s.buildings[b.id] ?? 0) > 0 && !s.paused[b.id] && (b.kind === 'producer' || b.kind === 'converter') && ((E.p[b.id] ?? 0) > 0 || (E.c[b.id] ?? 0) > 0));
   const bLog: Record<string, number> = {};
   const outBase: Record<string, Record<string, Big>> = {};
   const consBase: Record<string, Record<string, Big>> = {};
   const consAll = g(m.cons, 'all');
   for (const b of active) {
-    const c = s.buildings[b.id]!;
+    const cp = E.p[b.id] ?? 0;
+    const cc = E.c[b.id] ?? 0;
     const L = buildingLog(s, m, b, gl, eraBoost);
     bLog[b.id] = L;
     const o: Record<string, Big> = {};
     for (const [r, base] of Object.entries(b.prod)) {
       const rl = L + g(m.prod, `res:${r}`) + Math.log10(1 + (resBoost[r] ?? 0));
-      o[r] = Big.fromNumber(base * c).mul(Big.pow10(rl));
+      o[r] = Big.fromNumber(base * cp).mul(Big.pow10(rl));
     }
     outBase[b.id] = o;
     const cs: Record<string, Big> = {};
     const cl = L * CONS_SCALE + consAll + g(m.cons, `era:${b.era}`) + g(m.cons, `b:${b.id}`);
-    if (cl > -250) for (const [r, base] of Object.entries(b.cons)) cs[r] = Big.fromNumber(base * c).mul(Big.pow10(cl));
+    if (cl > -250 && cc > 0) for (const [r, base] of Object.entries(b.cons)) cs[r] = Big.fromNumber(base * cc).mul(Big.pow10(cl));
     consBase[b.id] = cs;
   }
   const eff: Record<string, number> = {};
@@ -173,22 +181,47 @@ export function computeRates(s: GameState, dt = 1, m: Mods = getMods(s)): Rates 
     }
   };
   sum();
+  // Bottlenecks: supply of a short resource goes to high-priority consumers
+  // first, then normal, then low (s.world.prio); within a class proportionally.
+  const prioOf = (id: string): number => s.world?.prio[id] ?? 0;
+  const anyPrio = active.some((b) => prioOf(b.id) !== 0);
   for (let iter = 0; iter < 3; iter++) {
-    const ratio: Record<string, number> = {};
+    const ratio: Record<string, [number, number, number]> = {};
     let any = false;
     for (const [r, c] of Object.entries(cons)) {
       const demand = c.mul(dt);
       const avail = (s.res[r] ?? Big.ZERO).add((prod[r] ?? Big.ZERO).mul(dt));
-      if (demand.gt(avail)) {
-        ratio[r] = Math.max(0, Math.min(1, avail.div(demand).toNumber()));
-        bottlenecks.add(r);
-        any = true;
+      if (!demand.gt(avail)) continue;
+      bottlenecks.add(r);
+      any = true;
+      if (!anyPrio) {
+        const f = Math.max(0, Math.min(1, avail.div(demand).toNumber()));
+        ratio[r] = [f, f, f];
+        continue;
       }
+      // demand per priority class (index 0 = high, 1 = normal, 2 = low)
+      const D = [Big.ZERO, Big.ZERO, Big.ZERO];
+      for (const b of active) {
+        const v = consBase[b.id]![r];
+        if (!v) continue;
+        const k = 1 - prioOf(b.id);
+        D[k] = D[k]!.add(v.mul(eff[b.id]!).mul(dt));
+      }
+      let left = avail;
+      const out: [number, number, number] = [1, 1, 1];
+      for (let k = 0; k < 3; k++) {
+        if (D[k]!.isZero()) continue;
+        const f = left.gte(D[k]!) ? 1 : Math.max(0, Math.min(1, left.div(D[k]!).toNumber()));
+        out[k] = f;
+        left = left.sub(D[k]!.mul(f)).clamp0();
+      }
+      ratio[r] = out;
     }
     if (!any) break;
     for (const b of active) {
       let e = 1;
-      for (const r of Object.keys(b.cons)) if (ratio[r] !== undefined) e = Math.min(e, ratio[r]!);
+      const k = 1 - prioOf(b.id);
+      for (const r of Object.keys(b.cons)) if (ratio[r] !== undefined) e = Math.min(e, ratio[r]![k]!);
       eff[b.id] = Math.min(eff[b.id]!, e === 1 ? 1 : eff[b.id]! * e);
     }
     sum();
@@ -200,15 +233,17 @@ export function computeRates(s: GameState, dt = 1, m: Mods = getMods(s)): Rates 
     const p = prod[r.id] ?? Big.ZERO;
     const c = cons[r.id] ?? Big.ZERO;
     net[r.id] = p.sub(c);
-    caps[r.id] = capOf(s, r.id, m);
+    caps[r.id] = capOf(s, r.id, m, E);
     if (p.gt(0)) valueRate = valueRate.add(p.mul(Big.pow10(VALUE_POW[r.id]!)));
   }
   const bOut: Record<string, Record<string, Big>> = {};
+  const bCons: Record<string, Record<string, Big>> = {};
   for (const b of active) {
     const e = eff[b.id]!;
     bOut[b.id] = Object.fromEntries(Object.entries(outBase[b.id]!).map(([r, v]) => [r, v.mul(e)]));
+    bCons[b.id] = Object.fromEntries(Object.entries(consBase[b.id]!).map(([r, v]) => [r, v.mul(e)]));
   }
-  return { prod, cons, net, eff, bLog, bOut, valueRate, caps, bottlenecks: [...bottlenecks], globalLog: gl, eraBoost };
+  return { prod, cons, net, eff, bLog, bOut, bCons, valueRate, caps, bottlenecks: [...bottlenecks], globalLog: gl, eraBoost };
 }
 
 // ---------------------------------------------------------------- costs
@@ -265,6 +300,7 @@ export function buyWithBudget(s: GameState, id: string, n: number | 'max', budge
   for (const [r, c] of Object.entries(cost)) if ((s.res[r] ?? Big.ZERO).lt(c)) return 0;
   pay(s, cost);
   s.buildings[id] = (s.buildings[id] ?? 0) + count;
+  placeUnits(s, id, count);
   s.stats.bought += count;
   return count;
 }
@@ -278,8 +314,8 @@ export function pay(s: GameState, cost: Record<string, Big>): void {
   for (const [r, c] of Object.entries(cost)) s.res[r] = (s.res[r] ?? Big.ZERO).sub(c).clamp0();
 }
 
-/** Buy n (or as many as possible up to n) buildings. Returns amount bought. */
-export function buyBuilding(s: GameState, id: string, n: number | 'max', reserveFrac = 0): number {
+/** Buy n (or as many as possible up to n) buildings, optionally at a chosen site. Returns amount bought. */
+export function buyBuilding(s: GameState, id: string, n: number | 'max', reserveFrac = 0, site?: string | null): number {
   const m = getMods(s);
   const b = BLD_BY_ID[id];
   if (!b || !isBuildingUnlocked(s, b)) return 0;
@@ -290,13 +326,21 @@ export function buyBuilding(s: GameState, id: string, n: number | 'max', reserve
   if (!canAfford(s, cost, reserveFrac)) return 0;
   pay(s, cost);
   s.buildings[id] = (s.buildings[id] ?? 0) + count;
+  placeUnits(s, id, count, site);
   s.stats.bought += count;
   return count;
 }
 
-export function sellBuilding(s: GameState, id: string, n: number): number {
+export function sellBuilding(s: GameState, id: string, n: number, site?: string | null): number {
   const have = s.buildings[id] ?? 0;
-  const k = Math.min(have, Math.max(0, Math.floor(n)));
+  let k = Math.min(have, Math.max(0, Math.floor(n)));
+  const st = site ? s.world.sites[site] : null;
+  if (st) {
+    k = Math.min(k, st.b[id] ?? 0);
+    st.b[id] = (st.b[id] ?? 0) - k;
+    if (!st.b[id]) { delete st.b[id]; delete st.lv[id]; delete st.mode[id]; delete st.off[id]; }
+    touchWorld(s);
+  } else removeUnits(s, id, k);
   s.buildings[id] = have - k;
   return k;
 }

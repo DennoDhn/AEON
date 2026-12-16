@@ -44,6 +44,10 @@ import { AchievementsPanel } from './panels/achievements';
 import { StatsPanel } from './panels/stats';
 import { ArchivePanel } from './panels/archive';
 import { DevPanel } from './panels/dev';
+import { FacilityPanel, PlacePanel } from './panels/place';
+import { WorldUI } from './worldui';
+import { ancestors, LEVEL_NAMES, NODE_BY_ID, children } from '../content/atlas';
+import { horizon, isOpen, nodeOpenSites, primarySite, reachable } from '../engine/world';
 import type { World } from '../render/world';
 
 export type WorldApi = World;
@@ -62,7 +66,7 @@ export interface AudioApi {
 }
 export type SfxId = 'click' | 'pulse' | 'buy' | 'buyBig' | 'research' | 'era' | 'prestige' | 'error' | 'event' | 'toggle' | 'achievement' | 'open' | 'close' | 'discharge' | 'launch';
 
-const HINT_ICON: Record<Hint['kind'], string> = { goal: 'target', problem: 'info', build: 'build', research: 'research', prestige: 'prestige', automation: 'automation', ability: 'overdrive', project: 'expansion' };
+const HINT_ICON: Record<Hint['kind'], string> = { world: 'world', goal: 'target', problem: 'info', build: 'build', research: 'research', prestige: 'prestige', automation: 'automation', ability: 'overdrive', project: 'expansion' };
 
 /** phone-style layout (bottom sheet) vs. side drawer */
 const sheetMQ = typeof matchMedia !== 'undefined' ? matchMedia('(max-width: 899px) and (min-height: 521px)') : null;
@@ -103,6 +107,7 @@ export class App {
   private marks: Marks | null = null;
   private hintAt = 0;
   private _world: WorldApi | null = null;
+  wui!: WorldUI;
 
   constructor(public game: Game, world: WorldApi | null, public audio: AudioApi) {
     this.root = document.getElementById('ui')!;
@@ -111,6 +116,7 @@ export class App {
     this.panels = [
       new BuildPanel(this), new ResearchPanel(this), new AutomationPanel(this), new ExpansionPanel(this), new PrestigePanel(this), more,
       new ChallengesPanel(this), new AchievementsPanel(this), new StatsPanel(this), new ArchivePanel(this), new SettingsPanel(this), new DevPanel(this),
+      new PlacePanel(this), new FacilityPanel(this),
     ];
     this.tabs = this.panels.slice(0, 6);
     try { for (const t of JSON.parse(localStorage.getItem('aeon.tabsSeen') ?? '[]') as string[]) this.tabSeen.add(t); } catch { /* ignore */ }
@@ -137,6 +143,58 @@ export class App {
     if (!w) return;
     w.onFocus = (name) => this.showFocus(name);
     w.onScene = () => this.renderWorldSheet();
+    w.onPins = (p) => this.wui.setPins(p);
+    w.onSelect = (sel) => { if (sel.kind === 'building') this.openFacility(sel.site, sel.id); else this.selectNode(sel.id); };
+    w.onZoomOut = () => this.wui.goUp();
+    w.onNode = () => this.onPlaceChanged();
+    this.onPlaceChanged();
+  }
+
+  // ------------------------------------------------------------ places (world navigation)
+
+  /** the atlas node the world shows */
+  get place(): string {
+    return this._world?.node ?? this.game.state.world.view;
+  }
+
+  /** navigate the world to a place (site or map) */
+  go(id: string): void {
+    const s = this.game.state;
+    if (!NODE_BY_ID[id]) return;
+    if (!reachable(s, id)) { this.toast('Dieser Ort liegt noch jenseits des Bekannten.', 'info'); return; }
+    if (this._world) this._world.showNode(id, true);
+    else { s.world.view = id; this.onPlaceChanged(); }
+  }
+
+  /** a place was tapped: enter it if something is built there, otherwise show what can be done */
+  selectNode(id: string): void {
+    const s = this.game.state;
+    const n = NODE_BY_ID[id];
+    if (!n) return;
+    const open = n.level === 'site' ? isOpen(s, id) : nodeOpenSites(s, id) > 0;
+    if (open || (n.level !== 'site' && reachable(s, id) && children(id).length)) { this.go(id); this.audio.play('toggle'); }
+    else this.openPlace(id);
+  }
+
+  openPlace(id: string): void {
+    const p = this.panel<PlacePanel>('place');
+    p.node = id === this.place ? null : id;
+    p.invalidate();
+    this.open('place');
+  }
+
+  openFacility(site: string, bid: string): void {
+    const p = this.panel<FacilityPanel>('facility');
+    p.site = site; p.bid = bid;
+    p.invalidate();
+    this.open('facility');
+  }
+
+  private onPlaceChanged(): void {
+    this.wui?.reset();
+    const pp = this.panel<PlacePanel>('place');
+    if (this.current === pp) { pp.node = null; pp.invalidate(); }
+    if (this.wsheet?.classList.contains('open')) this.renderWorldSheet();
   }
 
   panel<T extends Panel>(id: string): T { return this.panels.find((p) => p.id === id) as T; }
@@ -173,7 +231,7 @@ export class App {
       document.fullscreenEnabled ? dockBtn('fullscreen', 'Vollbild', () => this.toggleFullscreen(), 'd-fs') : null,
     ].filter((x): x is HTMLButtonElement => !!x));
     this.wsheet = h('section', { class: 'wsheet', 'aria-label': 'Welten und Kamera' });
-    this.viewTag = h('button', { class: 'view-tag', style: 'display:none', onclick: () => { this.world?.followEra(); this.renderWorldSheet(); } });
+    this.viewTag = h('button', { class: 'view-tag', style: 'display:none', onclick: () => { if (this.world) this.world.followEra(); else this.go(primarySite(this.game.state, this.game.state.era)); this.renderWorldSheet(); } });
     this.focusTag = h('div', { class: 'focus-tag' });
 
     // actions
@@ -202,7 +260,8 @@ export class App {
       this.drawerBody);
     this.toastsEl = h('div', { class: 'toasts', 'aria-live': 'polite' });
     const cineExit = h('button', { class: 'cine-exit', onclick: () => this.setCinematic(false), 'aria-label': 'Kinomodus verlassen' }, ico('close', 16), h('span', null, 'Kinomodus verlassen'));
-    this.root.append(top, this.testFlag, this.guideEl, this.dockEl, this.wsheet, this.viewTag, this.focusTag, this.actionsEl, this.drawer, this.tabbar, this.toastsEl, cineExit);
+    this.wui = new WorldUI(this);
+    this.root.append(this.wui.pinsEl, top, this.wui.bar, this.testFlag, this.guideEl, this.dockEl, this.wsheet, this.viewTag, this.focusTag, this.actionsEl, this.drawer, this.tabbar, this.toastsEl, cineExit);
     this.rebuildChips();
     this.renderWorldSheet();
     // swipe down on grip to close
@@ -271,28 +330,32 @@ export class App {
     const s = this.game.state;
     const w = this.world;
     const view = w?.view ?? s.era;
-    const eras = h('div', { class: 'ws-eras' });
-    ERAS.forEach((e, i) => {
-      const n = i + 1;
-      const locked = s.stats.maxEra < n;
-      eras.append(h('button', { class: `ws-era${view === n ? ' on' : ''}${n === s.era ? ' cur' : ''}`, disabled: locked, style: `--c:${e.palette.accent}`, 'aria-label': `Welt ${n}: ${e.name}`, onclick: () => {
-        if (n === this.game.state.era) w?.followEra(); else w?.showEra(n, true);
-        this.zoomSeen.add(i); if (this.zoomSeen.size >= 8) this.game.state.secrets.zoom = 1;
+    const tree = h('div', { class: 'ws-tree', role: 'tree' });
+    const here = this.place;
+    const walk = (id: string, depth: number) => {
+      const n = NODE_BY_ID[id]!;
+      const open = n.level === 'site' ? isOpen(s, id) : nodeOpenSites(s, id) > 0;
+      const st = n.level === 'site' ? (open ? '' : s.world.known[id] ? 'erschließbar' : 'unerforscht') : '';
+      tree.append(h('button', { class: `ws-node${id === here ? ' on' : ''}${open ? '' : ' dim'}${here !== id && ancestors(here).some((x) => x.id === id) ? ' path' : ''}`, role: 'treeitem', style: `--d:${depth};--c:${n.color}`, onclick: () => {
+        this.go(id);
+        this.zoomSeen.add(n.era); if (this.zoomSeen.size >= 8) this.game.state.secrets.zoom = 1;
         this.audio.play('toggle');
-        setTimeout(() => this.renderWorldSheet(), 50);
-      } }, h('b', { class: 'num' }, String(n).padStart(2, '0')), h('span', null, locked ? '—' : e.name)));
-    });
+      } }, h('i'), h('span', null, n.name), h('small', null, st || LEVEL_NAMES[n.level])));
+      for (const c of children(id)) if (reachable(s, c.id)) walk(c.id, depth + 1);
+    };
+    walk(horizon(s), 0);
+    void view;
     const presets = h('div', { class: 'ws-presets' }, ...(w?.presetNames() ?? []).map((name, i) => h('button', { class: 'chip', onclick: () => { w?.flyPreset(i); this.audio.play('toggle'); } }, name || `Ansicht ${i + 1}`)));
     this.wsheet.replaceChildren(...([
-      h('div', { class: 'ws-head' }, h('h3', null, 'Welten'), h('span', { class: 'muted small' }, w ? w.sceneTitle() : '3D-Darstellung nicht verfügbar'), h('span', { class: 'spacer' }), h('button', { class: 'icon-btn sm', 'aria-label': 'Schließen', onclick: () => this.toggleWorldSheet(false) }, ico('close', 16))),
-      eras,
+      h('div', { class: 'ws-head' }, h('h3', null, 'Atlas'), h('span', { class: 'muted small' }, w ? w.sceneTitle() : '3D-Darstellung nicht verfügbar'), h('span', { class: 'spacer' }), h('button', { class: 'icon-btn sm', 'aria-label': 'Schließen', onclick: () => this.toggleWorldSheet(false) }, ico('close', 16))),
+      tree,
       w ? h('div', { class: 'ws-sub' }, 'Kamera') : null,
       w ? presets : null,
       w ? h('div', { class: 'ws-actions' },
-        h('button', { class: 'btn sm', onclick: () => { w.followEra(); this.renderWorldSheet(); } }, ico('follow', 15), ' Aktuelle Ära folgen'),
+        h('button', { class: 'btn sm', onclick: () => { w.followEra(); this.renderWorldSheet(); } }, ico('follow', 15), ' Zur Front'),
         h('button', { class: 'btn sm', onclick: () => { this.toggleWorldSheet(false); this.setCinematic(true); } }, ico('cinema', 15), ' Kinomodus'),
         document.fullscreenEnabled ? h('button', { class: 'btn sm', onclick: () => this.toggleFullscreen() }, ico('fullscreen', 15), ' Vollbild') : null) : null,
-      h('p', { class: 'tiny muted' }, 'Ziehen dreht, zwei Finger / Mausrad zoomen, Tippen auf ein Bauwerk fokussiert es.'),
+      h('p', { class: 'tiny muted' }, 'Ziehen dreht, zwei Finger / Mausrad zoomen. Tippe auf Anlagen oder Orte; weit herauszoomen wechselt auf die nächsthöhere Ebene.'),
     ] as (HTMLElement | null)[]).filter((x): x is HTMLElement => !!x));
   }
 
@@ -337,7 +400,6 @@ export class App {
       this.drawerBody.replaceChildren(p.el);
       p.onShow();
     }
-    setText(this.drawerTitle, p.title);
     this.drawerIcon.replaceChildren(ico(p.icon, 18));
     this.drawer.classList.add('open');
     document.body.classList.add('drawer-open');
@@ -347,6 +409,7 @@ export class App {
     try { localStorage.setItem('aeon.tabsSeen', JSON.stringify([...this.tabSeen])); } catch { /* ignore */ }
     this.markTabs();
     p.refresh();
+    setText(this.drawerTitle, p.title);
     this.audio.play('open');
     if (isSheetLayout()) this.toggleWorldSheet(false);
     this.placeActions();
@@ -431,10 +494,11 @@ export class App {
     this.updateGuide();
     // world view tag (manual view of another era)
     const w = this.world;
-    if (w) {
-      const manualOther = w.manual && w.view !== s.era;
-      this.viewTag.style.display = manualOther ? '' : 'none';
-      if (manualOther) setText(this.viewTag, `Ansicht: ${ERAS[w.view - 1]?.name ?? ''} · zurück zu ${era.name}`);
+    {
+      const front = primarySite(s, s.era);
+      const away = this.place !== front && (!w || w.manual);
+      this.viewTag.style.display = away ? '' : 'none';
+      if (away) setText(this.viewTag, `Zur Front: ${NODE_BY_ID[front]?.name ?? ''}`);
     }
     // abilities
     this.actionsEl.querySelectorAll<HTMLElement>('.ability').forEach((b) => {
@@ -474,7 +538,8 @@ export class App {
     const anyActive = (['overdrive', 'surge', 'timewarp'] as AbilityId[]).some((id) => s.abilities[id].active > 0);
     this.audio.setIntensity?.(canAdvanceEra(s) ? 1 : Math.min(0.95, 0.15 + prog * 0.75 + (anyActive ? 0.25 : 0)));
     this.checkMilestones(s);
-    if (this.current && this.drawer.classList.contains('open')) this.current.refresh();
+    if (this.current && this.drawer.classList.contains('open')) { this.current.refresh(); setText(this.drawerTitle, this.current.title); }
+    this.wui.update();
   }
 
   private updateGuide(): void {
@@ -519,6 +584,13 @@ export class App {
     const s = this.game.state;
     if (a.run === 'advance') { if (advanceEra(s)) this.audio.play('era'); return; }
     if (a.run.startsWith('ability:')) { this.doAbility(a.run.slice(8) as AbilityId); return; }
+    if (a.run.startsWith('place:')) {
+      const id = a.run.slice(6);
+      const par = NODE_BY_ID[id]?.parent;
+      if (NODE_BY_ID[id]?.level === 'site' && !isOpen(s, id) && par && reachable(s, par)) this.go(par);
+      this.openPlace(id);
+      return;
+    }
     if (a.run.startsWith('buy:')) {
       const id = a.run.slice(4);
       const n = buyBuilding(s, id, 1);

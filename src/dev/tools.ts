@@ -20,6 +20,8 @@ import { getMods, markDirty } from '../engine/modifiers';
 import { resetRun } from '../engine/prestige';
 import { createState, pushLog, SAVE_VERSION, type GameState } from '../engine/state';
 import { serialize } from '../save/serialize';
+import { SITES } from '../content/atlas';
+import { emptySite, setSpec, suggestSpec, syncWorld, touchWorld } from '../engine/world';
 
 export function markTest(s: GameState, reason: string): void {
   if (!s.meta.isTest) {
@@ -81,6 +83,35 @@ export function grantBuildings(s: GameState, count: number, maxEra = s.era): voi
   for (const b of BUILDINGS) if (b.era <= maxEra) s.buildings[b.id] = Math.max(s.buildings[b.id] ?? 0, count);
   markDirty(s);
   markTest(s, `Gebäude auf ${count} gesetzt`);
+}
+
+/** dev: explore and open every place up to an era and spread the buildings over them again */
+export function openWorld(s: GameState, maxEra = s.era, redistribute = true): number {
+  let n = 0;
+  for (const x of SITES) {
+    if (x.era > maxEra) continue;
+    s.world.known[x.id] = 1;
+    if (!s.world.sites[x.id]) { s.world.sites[x.id] = emptySite(); n++; }
+  }
+  if (s.world.scan && s.world.known[s.world.scan.id]) s.world.scan = null;
+  if (redistribute) {
+    for (const st of Object.values(s.world.sites)) { st.b = {}; st.lv = {}; st.mode = {}; st.off = {}; }
+    touchWorld(s);
+    syncWorld(s);
+    for (const id of Object.keys(s.world.sites)) { const sp = suggestSpec(s, id); if (sp) setSpec(s, id, sp); }
+  }
+  markDirty(s);
+  markTest(s, `Welt bis Zeitalter ${maxEra} erschlossen`);
+  return n;
+}
+
+/** dev: explore every visible place (no opening) */
+export function exploreWorld(s: GameState): number {
+  let n = 0;
+  for (const x of SITES) if (x.era <= s.era && !s.world.known[x.id]) { s.world.known[x.id] = 1; n++; }
+  s.world.scan = null;
+  markTest(s, `${n} Gebiete erkundet`);
+  return n;
 }
 
 export function unlockAchievements(s: GameState): void {
@@ -161,6 +192,7 @@ function synthetic(era: number, count: number, seed: number): GameState {
   setEra(s, era);
   unlockTechs(s, era);
   grantBuildings(s, count, era);
+  openWorld(s, era);
   for (const r of PRODUCIBLE) {
     if (r.era > era) continue;
     const scale = ERAS[era - 1]!.scale;
