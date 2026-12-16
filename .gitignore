@@ -2,3 +2,4 @@ node_modules
 dist
 *.log
 reports/*.tmp
+reports/e2e/

@@ -1,0 +1,139 @@
+import { BUILDINGS, type BuildingDef } from '../../content/buildings';
+import { ERAS } from '../../content/eras';
+import { buildingCost, buyBuilding, canAfford, isBuildingUnlocked, maxBuyable } from '../../engine/economy';
+import { hasFeature, milestoneCount, nextMilestone } from '../../engine/modifiers';
+import { TECH_BY_ID } from '../../content/techs';
+import { costChips, fmt, h, resIcon, resName, setText, toggle } from '../dom';
+import { Panel } from '../panel';
+import { prefs, savePrefs } from '../prefs';
+
+export class BuildPanel extends Panel {
+  id = 'build';
+  title = 'Bauen';
+  icon = '⬢';
+  private collapsed = new Set<number>();
+  private showLocked = false;
+
+  override badge(): boolean {
+    const s = this.s;
+    return BUILDINGS.some((b) => b.era === s.era && isBuildingUnlocked(s, b) && (s.buildings[b.id] ?? 0) === 0 && maxBuyable(s, b.id) > 0);
+  }
+
+  override structure(): string {
+    const s = this.s;
+    return [s.era, BUILDINGS.filter((b) => isBuildingUnlocked(s, b)).length, [...this.collapsed].join(','), this.showLocked, hasFeature(s, 'autobuyer'), prefs.buyAmount, s.challenge.active].join('|');
+  }
+
+  private amount(): number | 'max' {
+    return prefs.buyAmount === 'max' ? 'max' : prefs.buyAmount;
+  }
+
+  build(): void {
+    const s = this.s;
+    const amounts: [number | 'max', string][] = [[1, '×1'], [10, '×10'], [100, '×100'], [1000, '×1000'], ['max', 'MAX'], [-1, `×${prefs.customBuy}`]];
+    const segEl = h('div', { class: 'seg' });
+    for (const [v, label] of amounts) {
+      const val = v === -1 ? prefs.customBuy : v;
+      const on = prefs.buyAmount === val && (v !== -1 || ![1, 10, 100, 1000].includes(prefs.customBuy));
+      segEl.append(h('button', { class: on ? 'on' : '', onclick: () => {
+        if (v === -1) {
+          const n = Number(prompt('Benutzerdefinierte Kaufmenge', String(prefs.customBuy)));
+          if (Number.isFinite(n) && n >= 1) prefs.customBuy = Math.floor(Math.min(n, 1e6));
+          prefs.buyAmount = prefs.customBuy;
+        } else prefs.buyAmount = v;
+        savePrefs();
+        this.invalidate();
+      } }, label));
+    }
+    this.el.append(h('div', { class: 'row wrap', style: 'margin-bottom:6px' }, segEl, h('span', { class: 'spacer' }),
+      h('label', { class: 'row small muted' }, toggle(this.showLocked, (v) => { this.showLocked = v; this.invalidate(); }), 'Gesperrte zeigen')));
+    if (s.challenge.active) this.el.append(h('p', { class: 'small warn' }, '⚠ Herausforderung aktiv – besondere Regeln gelten (siehe Herausforderungen).'));
+    for (let era = s.era; era >= 1; era--) {
+      const list = BUILDINGS.filter((b) => b.era === era && (isBuildingUnlocked(s, b) || this.showLocked));
+      if (!list.length) continue;
+      const e = ERAS[era - 1]!;
+      const col = this.collapsed.has(era) || (era < s.era - 1 && !this.collapsed.has(-era));
+      const title = h('div', { class: 'section-title', onclick: () => {
+        if (col) { this.collapsed.delete(era); this.collapsed.add(-era); } else { this.collapsed.add(era); this.collapsed.delete(-era); }
+        this.invalidate();
+      } }, `${col ? '▸' : '▾'} ${era}. ${e.name}`);
+      this.el.append(title);
+      if (col) continue;
+      for (const b of list) this.el.append(this.card(b));
+    }
+    const locked = BUILDINGS.filter((b) => b.era <= s.era && !isBuildingUnlocked(s, b)).length;
+    if (locked && !this.showLocked) this.el.append(h('p', { class: 'muted small' }, `${locked} weitere Gebäude dieses Zeitalters werden durch Forschung freigeschaltet.`));
+  }
+
+  private card(b: BuildingDef): HTMLElement {
+    const s = this.s;
+    const unlocked = isBuildingUnlocked(s, b);
+    const countEl = h('span', { class: 'bcount' }, '0');
+    const costEl = h('div', { class: 'row wrap', style: 'gap:4px;justify-content:flex-end' });
+    const buyBtn = h('button', { class: 'btn primary', disabled: !unlocked }, 'Bauen');
+    const outEl = h('div', { class: 'small muted' });
+    const effEl = h('div', { class: 'eff' });
+    const msBar = h('div', { class: 'progress gold', style: 'height:3px' }, h('i'));
+    const msTxt = h('span', { class: 'tiny muted' });
+    buyBtn.addEventListener('click', () => {
+      const n = buyBuilding(this.s, b.id, this.amount());
+      if (n > 0) { this.app.audio.play(n >= 10 ? 'buyBig' : 'buy'); this.app.world?.pulse(); }
+      else this.app.audio.play('error');
+    });
+    const kindLbl = { producer: 'Produzent', converter: 'Umwandler', booster: 'Verstärker', storage: 'Speicher' }[b.kind];
+    const meta = h('div', { class: 'bmeta' }, h('span', { class: 'pill' }, kindLbl));
+    if (b.kind === 'converter') meta.append(h('span', { class: 'pill' }, 'verbraucht: ', ...Object.keys(b.cons).map((r) => h('span', { title: resName(r) }, resIcon(r)))));
+    const right = h('div', { class: 'bbuy' }, costEl, buyBtn);
+    const card = h('div', { class: `card bcard${unlocked ? '' : ' locked'}` },
+      h('div', null, h('div', { class: 'bname' }, countEl, h('h3', null, b.name)), h('p', null, b.desc), outEl, effEl),
+      right, meta, h('div', { class: 'ms' }, msBar, msTxt));
+    if (!unlocked && b.requires) card.append(h('p', { class: 'small warn', style: 'grid-column:1/-1' }, `Benötigt Forschung: ${TECH_BY_ID[b.requires]?.name ?? b.requires}`));
+    if (hasFeature(s, 'autobuyer') && unlocked) {
+      const prio = h('span', { class: 'prio', title: 'Priorität des Autokäufers' });
+      for (const p of [0, 1, 2]) {
+        const btn = h('button', { class: (s.auto.priority[b.id] ?? 1) === p ? 'on' : '', onclick: () => { this.s.auto.priority[b.id] = p; prio.querySelectorAll('button').forEach((x, i) => x.classList.toggle('on', i === p)); } }, ['▽', '◇', '△'][p]!);
+        prio.append(btn);
+      }
+      meta.append(h('span', { class: 'spacer' }), h('label', { class: 'row tiny muted', title: 'Autokäufer' }, 'Auto', toggle(!!s.auto.autobuy[b.id], (v) => { this.s.auto.autobuy[b.id] = v; this.app.audio.play('toggle'); })), prio);
+    }
+    this.bind(() => {
+      const st = this.s;
+      const rates = this.game.rates;
+      const c = st.buildings[b.id] ?? 0;
+      setText(countEl, String(c));
+      const amt = this.amount();
+      const mx = maxBuyable(st, b.id);
+      const n = amt === 'max' ? Math.max(1, mx) : amt;
+      const cost = buildingCost(st, b.id, n);
+      const ok = unlocked && (amt === 'max' ? mx > 0 : canAfford(st, cost));
+      costEl.replaceChildren(...costChips(cost, st.res, rates.net));
+      buyBtn.disabled = !ok;
+      setText(buyBtn, amt === 'max' ? `Bauen ×${mx}` : `Bauen ×${n}`);
+      // output description
+      const outs = rates.bOut[b.id];
+      if (b.kind === 'booster' && b.boost) {
+        setText(outEl, `+${(b.boost.perUnit * 100).toFixed(0)} % je Einheit (Basis) · aktiv: ${c}`);
+      } else if (b.kind === 'storage') {
+        setText(outEl, `Kapazität: ${Object.entries(b.storage).map(([r, v]) => `+${fmt(v)} ${resName(r)} je Einheit`).join(', ')}`);
+      } else if (outs && c > 0) {
+        setText(outEl, Object.entries(outs).map(([r, v]) => `${resIcon(r)} ${fmt(v)}/s (${fmt(v.div(c))} je Einheit)`).join(' · '));
+      } else {
+        setText(outEl, `Basis: ${Object.entries(b.prod).map(([r, v]) => `${resIcon(r)} ${fmt(v)}/s`).join(' · ')}`);
+      }
+      const eff = rates.eff[b.id];
+      if (eff !== undefined && eff < 0.995) {
+        const short = Object.keys(b.cons).filter((r) => rates.bottlenecks.includes(r));
+        setText(effEl, `⚠ Auslastung ${(eff * 100).toFixed(0)} % – Engpass: ${short.map(resName).join(', ')}`);
+        effEl.className = 'eff bad';
+      } else setText(effEl, '');
+      const nm = nextMilestone(c);
+      const prev = [0, 25, 50, 100, 200].filter((x) => x <= c).pop()!;
+      const base = c >= 200 ? nm - 100 : prev;
+      (msBar.firstElementChild as HTMLElement).style.width = `${Math.min(100, ((c - base) / Math.max(1, nm - base)) * 100)}%`;
+      setText(msTxt, `Meilenstein ${nm}: Produktion ×${milestoneCount(nm) <= 4 ? 2 : 1.5} · erreicht: ${milestoneCount(c)}`);
+      card.classList.toggle('hl', ok && c === 0);
+    });
+    return card;
+  }
+}
+

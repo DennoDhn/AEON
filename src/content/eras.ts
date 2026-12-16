@@ -1,3 +1,5 @@
+import { RES_BY_ID } from './resources';
+
 export interface EraDef {
   id: number;
   key: string;
@@ -76,6 +78,22 @@ export const ERAS: EraDef[] = [
     music: { root: 36, mode: 'lydian', tempo: 48, brightness: 1 },
     lore: 'Existenz selbst wird zur formbaren Größe. Am Ende jeder Unendlichkeit wartet eine weitere.' },
 ];
+
+/**
+ * Advancement thresholds are derived from the value scale: every listed
+ * resource must reach the next era's scale (+ ADVANCE_OFFSET orders) in its
+ * own units. The literal numbers above only name the required resources.
+ */
+export const ADVANCE_OFFSET = 0.5;
+for (let i = 0; i < ERAS.length - 1; i++) {
+  const next = ERAS[i + 1]!.scale;
+  for (const r of Object.keys(ERAS[i]!.advance)) {
+    const lv = RES_BY_ID[r]!.lv;
+    const raw = Math.pow(10, next + ADVANCE_OFFSET - lv);
+    const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    ERAS[i]!.advance[r] = Math.round(raw / p) * p;
+  }
+}
 
 export const ERA_BY_ID: Record<number, EraDef> = Object.fromEntries(ERAS.map((e) => [e.id, e]));
 export const MAX_ERA = ERAS.length;

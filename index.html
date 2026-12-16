@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#03050a" />
+  <meta name="description" content="AEON – Beyond Infinity. Von Nichts. Über alles hinaus. Ein kosmisches Inkrementalspiel, komplett offline spielbar." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="AEON" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <title>AEON – Beyond Infinity</title>
+</head>
+<body>
+  <canvas id="world" aria-hidden="true"></canvas>
+  <div id="ui"></div>
+  <div id="boot">
+    <div class="boot-logo">
+      <h1>AEON</h1>
+      <p>Von Nichts. Über alles hinaus.</p>
+      <div class="boot-bar"><i></i></div>
+      <noscript><p style="margin-top:20px">JavaScript wird benötigt.</p></noscript>
+    </div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

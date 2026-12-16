@@ -31,10 +31,11 @@ export interface LayerDef {
   resets: string[];
   /** what is kept (human readable) */
   keeps: string[];
-  /** log10 threshold of run value at which gain becomes >= 1 */
+  /** log10 threshold of run value at which gain becomes >= 1 (at x = 1) */
   threshold: number;
-  /** gain = (value / 10^threshold) ^ exponent */
-  exponent: number;
+  /** gain = x^power with x = (log10(value) − threshold) / div (polynomial in log ⇒ stable) */
+  div: number;
+  power: number;
   /** passive effect from holding the currency */
   passive: string;
   upgrades: PrestigeUpgrade[];
@@ -46,10 +47,10 @@ export const LAYERS: LayerDef[] = [
     desc: 'Löse deine Zivilisation auf und beginne neu – getragen vom Echo deiner bisherigen Errungenschaften.',
     resets: ['Alle Ressourcen (außer Meta-Währungen)', 'Alle Gebäude', 'Alle Forschungen und Doktrinen', 'Zeitalter → Genesis (bzw. Startzeitalter)', 'Megaprojekte und Expeditionen'],
     keeps: ['Echos und Echo-Upgrades', 'Errungenschaften', 'Herausforderungs-Belohnungen', 'Statistiken', 'Automatisierungsregeln (Konfiguration)'],
-    threshold: 7, exponent: 1 / 7,
+    threshold: 7, div: 1, power: 2,
     passive: 'Gesamte Produktion ×(1 + Echos)^0.45',
     upgrades: [
-      { id: 'e_resonance', name: 'Resonanz', desc: 'Gesamte Produktion ×1.6 je Stufe.', baseCost: 3, costGrowth: 5, maxLevel: 60, effects: (l) => [{ t: 'prodMul', target: 'all', v: Math.pow(1.6, l) }] },
+      { id: 'e_resonance', name: 'Resonanz', desc: 'Gesamte Produktion ×1.6 je Stufe.', baseCost: 3, costGrowth: 3, maxLevel: 60, effects: (l) => [{ t: 'prodMul', target: 'all', v: Math.pow(1.6, l) }] },
       { id: 'e_pulse', name: 'Ewiger Impuls', desc: 'Impulse ×3 je Stufe.', baseCost: 2, costGrowth: 3, maxLevel: 10, effects: (l) => [{ t: 'clickMul', v: Math.pow(3, l) }] },
       { id: 'e_insight', name: 'Erinnerte Einsicht', desc: 'Forschungskosten −15 % je Stufe (multiplikativ).', baseCost: 5, costGrowth: 3.2, maxLevel: 15, effects: (l) => [{ t: 'researchCost', v: Math.pow(0.85, l) }] },
       { id: 'e_seed', name: 'Ursaat', desc: 'Starte jeden Durchlauf mit Energie, Materie und Daten (×10 je Stufe).', baseCost: 4, costGrowth: 4, maxLevel: 8, effects: (l) => l ? [{ t: 'startRes', res: 'energy', v: 500 * Math.pow(10, l) }, { t: 'startRes', res: 'matter', v: 300 * Math.pow(10, l) }, { t: 'startRes', res: 'data', v: 50 * Math.pow(10, l) }] : [] },
@@ -58,7 +59,7 @@ export const LAYERS: LayerDef[] = [
       { id: 'e_capacity', name: 'Tiefenspeicher', desc: 'Alle Kapazitäten ×4 je Stufe.', baseCost: 6, costGrowth: 3, maxLevel: 10, effects: (l) => ['energy', 'plasma', 'antimatter', 'temporal'].map((r) => ({ t: 'capMul' as const, res: r, v: Math.pow(4, l) })) },
       { id: 'e_challenges', name: 'Prüfungen', desc: 'Schaltet Herausforderungen frei.', baseCost: 15, costGrowth: 1, maxLevel: 1, effects: (l) => l ? [{ t: 'feature', f: 'challenges' }] : [] },
       { id: 'e_autoera', name: 'Zeitalter-Automat', desc: 'Zeitalterwechsel erfolgen automatisch, sobald die Bedingungen erfüllt sind.', baseCost: 40, costGrowth: 1, maxLevel: 1, effects: (l) => l ? [{ t: 'feature', f: 'autoEra' }] : [] },
-      { id: 'e_echo_gain', name: 'Verstärkter Nachhall', desc: 'Echo-Gewinn ×1.5 je Stufe.', baseCost: 20, costGrowth: 10, maxLevel: 20, effects: (l) => [{ t: 'prestigeMul', layer: 'rebirth', v: Math.pow(1.5, l) }] },
+      { id: 'e_echo_gain', name: 'Verstärkter Nachhall', desc: 'Echo-Gewinn ×1.5 je Stufe.', baseCost: 20, costGrowth: 4, maxLevel: 20, effects: (l) => [{ t: 'prestigeMul', layer: 'rebirth', v: Math.pow(1.5, l) }] },
     ],
   },
   {
@@ -66,16 +67,16 @@ export const LAYERS: LayerDef[] = [
     desc: 'Transzendiere die technologische Stufe deiner Zivilisation. Echos verglühen zu Aszendenzfunken.',
     resets: ['Alles, was Rebirth zurücksetzt', 'Echos und Echo-Upgrades (außer gesicherten)', 'Rebirth-Zähler'],
     keeps: ['Aszendenzfunken und Funken-Upgrades', 'Errungenschaften', 'Herausforderungs-Belohnungen', 'Automatisierungsregeln'],
-    threshold: 20, exponent: 1 / 8,
+    threshold: 20, div: 2, power: 2,
     passive: 'Gesamte Produktion ×(1 + Funken)^0.7 · Echo-Gewinn ×(1 + Funken)^0.3',
     upgrades: [
-      { id: 'a_power', name: 'Funkenkraft', desc: 'Gesamte Produktion ×3 je Stufe.', baseCost: 1, costGrowth: 15, maxLevel: 50, effects: (l) => [{ t: 'prodMul', target: 'all', v: Math.pow(3, l) }] },
+      { id: 'a_power', name: 'Funkenkraft', desc: 'Gesamte Produktion ×3 je Stufe.', baseCost: 1, costGrowth: 4, maxLevel: 50, effects: (l) => [{ t: 'prodMul', target: 'all', v: Math.pow(3, l) }] },
       { id: 'a_autorebirth', name: 'Zyklische Wiedergeburt', desc: 'Schaltet automatischen Rebirth frei (konfigurierbar in der Automatisierung).', baseCost: 2, costGrowth: 1, maxLevel: 1, effects: (l) => l ? [{ t: 'feature', f: 'autoRebirth' }] : [] },
       { id: 'a_keep_echo', name: 'Echoanker', desc: 'Echo-Upgrades bleiben bei Ascension erhalten.', baseCost: 5, costGrowth: 1, maxLevel: 1, effects: () => [] },
       { id: 'a_head_start', name: 'Vorsprung', desc: 'Beginne jeden Durchlauf in einem späteren Zeitalter (+1 je Stufe, max. Zeitalter 4).', baseCost: 3, costGrowth: 4, maxLevel: 3, effects: (l) => [{ t: 'startEra', v: 1 + l }] },
       { id: 'a_rules', name: 'Logikgitter', desc: '+3 Regelplätze je Stufe; Regeln sind ab Spielbeginn verfügbar.', baseCost: 2, costGrowth: 2.5, maxLevel: 5, effects: (l) => l ? [{ t: 'feature', f: 'rules' }, { t: 'ruleSlots', v: 3 * l }] : [] },
       { id: 'a_expedition', name: 'Sternenkarten', desc: 'Expeditionen ×1.5 schneller je Stufe.', baseCost: 4, costGrowth: 3, maxLevel: 5, effects: (l) => [{ t: 'expSpeed', v: Math.pow(1.5, l) }] },
-      { id: 'a_spark_gain', name: 'Funkenflug', desc: 'Funken-Gewinn ×1.5 je Stufe.', baseCost: 10, costGrowth: 10, maxLevel: 20, effects: (l) => [{ t: 'prestigeMul', layer: 'ascension', v: Math.pow(1.5, l) }] },
+      { id: 'a_spark_gain', name: 'Funkenflug', desc: 'Funken-Gewinn ×1.5 je Stufe.', baseCost: 10, costGrowth: 4, maxLevel: 20, effects: (l) => [{ t: 'prestigeMul', layer: 'ascension', v: Math.pow(1.5, l) }] },
     ],
   },
   {
@@ -83,10 +84,10 @@ export const LAYERS: LayerDef[] = [
     desc: 'Opfere deine stellaren Strukturen. Ihre kollabierte Masse wird zu Singularitätskernen, mit denen du physikalische Konstanten verschiebst.',
     resets: ['Alles, was Ascension zurücksetzt', 'Aszendenzfunken und Funken-Upgrades (außer gesicherten)'],
     keeps: ['Singularitätskerne', 'Physikalische Konstanten', 'Errungenschaften', 'Automatisierungsregeln'],
-    threshold: 55, exponent: 1 / 10,
+    threshold: 50, div: 3, power: 2,
     passive: 'Gesamte Produktion ×(1 + Kerne)^0.9 · Funken-Gewinn ×(1 + Kerne)^0.3',
     upgrades: [
-      { id: 's_alpha', name: 'Feinstrukturkonstante', desc: 'Gesamte Produktion ×4 je Stufe, aber Verbrauch ×1.15 je Stufe.', baseCost: 1, costGrowth: 30, maxLevel: 40, effects: (l) => [{ t: 'prodMul', target: 'all', v: Math.pow(4, l) }, { t: 'consMul', target: 'all', v: Math.pow(1.15, l) }] },
+      { id: 's_alpha', name: 'Feinstrukturkonstante', desc: 'Gesamte Produktion ×4 je Stufe, aber Verbrauch ×1.15 je Stufe.', baseCost: 1, costGrowth: 4, maxLevel: 40, effects: (l) => [{ t: 'prodMul', target: 'all', v: Math.pow(4, l) }, { t: 'consMul', target: 'all', v: Math.pow(1.15, l) }] },
       { id: 's_gravity', name: 'Gravitationskonstante', desc: 'Gravitationsenergie und Dunkle Materie ×5 je Stufe; Kosten in Zeitalter 9 ×1.5 je Stufe.', baseCost: 1, costGrowth: 2.5, maxLevel: 20, effects: (l) => [{ t: 'prodMul', target: 'res:gravity', v: Math.pow(5, l) }, { t: 'prodMul', target: 'res:dark', v: Math.pow(5, l) }, { t: 'costMul', target: 'era:9', v: Math.pow(1.5, l) }] },
       { id: 's_planck', name: 'Planck-Quantum', desc: 'Forschungskosten ×0.5 je Stufe.', baseCost: 2, costGrowth: 3, maxLevel: 20, effects: (l) => [{ t: 'researchCost', v: Math.pow(0.5, l) }] },
       { id: 's_entropy', name: 'Entropiegradient', desc: 'Alle Prestige-Gewinne ×1.4 je Stufe, aber Produktion in Zeitalter 1–4 ×0.8 je Stufe.', baseCost: 3, costGrowth: 3, maxLevel: 15, effects: (l) => [{ t: 'prestigeMul', layer: 'all', v: Math.pow(1.4, l) }, ...[1, 2, 3, 4].map((e) => ({ t: 'prodMul' as const, target: `era:${e}`, v: Math.pow(0.8, l) }))] },
@@ -100,26 +101,26 @@ export const LAYERS: LayerDef[] = [
     desc: 'Verlasse diese Wirklichkeit und beginne in einer Realität mit anderen Naturgesetzen.',
     resets: ['Alles, was Singularity zurücksetzt', 'Singularitätskerne und Konstanten (außer gesicherten)'],
     keeps: ['Realitätssplitter und Splitter-Upgrades', 'Errungenschaften', 'Herausforderungs-Belohnungen', 'Automatisierungsregeln'],
-    threshold: 70, exponent: 1 / 12,
+    threshold: 64, div: 4, power: 2,
     passive: 'Gesamte Produktion ×(1 + Splitter)^1 · Kern-Gewinn ×(1 + Splitter)^0.3',
     upgrades: [
-      { id: 'x_weave', name: 'Realitätsgewebe', desc: 'Gesamte Produktion ×10 je Stufe.', baseCost: 1, costGrowth: 500, maxLevel: 40, effects: (l) => [{ t: 'prodMul', target: 'all', v: Math.pow(10, l) }] },
+      { id: 'x_weave', name: 'Realitätsgewebe', desc: 'Gesamte Produktion ×10 je Stufe.', baseCost: 1, costGrowth: 5, maxLevel: 40, effects: (l) => [{ t: 'prodMul', target: 'all', v: Math.pow(10, l) }] },
       { id: 'x_keep_const', name: 'Konstantenanker', desc: 'Physikalische Konstanten bleiben beim Reality Reset erhalten.', baseCost: 3, costGrowth: 1, maxLevel: 1, effects: () => [] },
       { id: 'x_genesis', name: 'Kosmischer Vorsprung', desc: 'Startzeitalter +1 je Stufe (zusätzlich zu Vorsprung, max. Zeitalter 8).', baseCost: 2, costGrowth: 4, maxLevel: 4, effects: (l) => [{ t: 'startEra', v: 1 + l }] },
-      { id: 'x_shard_gain', name: 'Splitterresonanz', desc: 'Splitter-Gewinn ×1.5 je Stufe.', baseCost: 5, costGrowth: 10, maxLevel: 20, effects: (l) => [{ t: 'prestigeMul', layer: 'reality', v: Math.pow(1.5, l) }] },
+      { id: 'x_shard_gain', name: 'Splitterresonanz', desc: 'Splitter-Gewinn ×1.5 je Stufe.', baseCost: 5, costGrowth: 4, maxLevel: 20, effects: (l) => [{ t: 'prestigeMul', layer: 'reality', v: Math.pow(1.5, l) }] },
     ],
   },
   {
     id: 'infinity', name: 'Infinity', currency: 'ip', unlockEra: 12, order: 5, color: '#ffd700', verb: 'Unendlichkeit überschreiten',
-    desc: 'Existenzenergie hat die Grenze des Darstellbaren erreicht. Falte das gesamte Multiversum in einen Punkt und beginne jenseits davon.',
+    desc: 'Existenzenergie hat die Omega-Schwelle (1e30) überschritten. Falte das gesamte Multiversum in einen Punkt und beginne jenseits davon.',
     resets: ['Alles, inklusive Realitätssplitter und deren Upgrades', 'Gewählte Realität → Prime'],
     keeps: ['Infinity-Punkte und Infinity-Upgrades', 'Errungenschaften', 'Herausforderungs-Belohnungen', 'Automatisierungsregeln', 'Statistiken'],
-    threshold: 394, exponent: 1 / 40,
+    threshold: 116, div: 5, power: 1.5,
     passive: 'Gesamte Produktion ×(1 + IP)^2 · alle anderen Prestige-Gewinne ×(1 + IP)^0.5',
     upgrades: [
-      { id: 'i_power', name: 'Unendliche Kraft', desc: 'Gesamte Produktion ×1000 je Stufe.', baseCost: 1, costGrowth: 1e4, maxLevel: 1000, effects: (l) => [{ t: 'prodMul', target: 'all', v: Math.pow(1000, l) }] },
+      { id: 'i_power', name: 'Unendliche Kraft', desc: 'Gesamte Produktion ×1000 je Stufe.', baseCost: 1, costGrowth: 3, maxLevel: 1000, effects: (l) => [{ t: 'prodMul', target: 'all', v: Math.pow(1000, l) }] },
       { id: 'i_memory', name: 'Ewiges Gedächtnis', desc: 'Alle Prestige-Upgrades unterhalb von Infinity bleiben erhalten.', baseCost: 2, costGrowth: 1, maxLevel: 1, effects: () => [] },
-      { id: 'i_gain', name: 'Jenseits', desc: 'Alle Prestige-Gewinne ×3 je Stufe.', baseCost: 1, costGrowth: 100, maxLevel: 1000, effects: (l) => [{ t: 'prestigeMul', layer: 'all', v: Math.pow(3, l) }] },
+      { id: 'i_gain', name: 'Jenseits', desc: 'Alle Prestige-Gewinne ×3 je Stufe.', baseCost: 1, costGrowth: 3, maxLevel: 1000, effects: (l) => [{ t: 'prestigeMul', layer: 'all', v: Math.pow(3, l) }] },
       { id: 'i_start', name: 'Alpha und Omega', desc: 'Startzeitalter +2 je Stufe (max. Zeitalter 10).', baseCost: 3, costGrowth: 4, maxLevel: 4, effects: (l) => [{ t: 'startEra', v: 1 + 2 * l }] },
     ],
   },

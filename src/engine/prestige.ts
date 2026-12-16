@@ -11,7 +11,8 @@ import { TECHS } from '../content/techs';
 import { getMods, markDirty } from './modifiers';
 import { emptyLayerRecord, pushLog, zeroRes, type GameState } from './state';
 
-export const INFINITY_LIMIT = Big.raw(1.7976931348623157, 308);
+/** Omega threshold: Existenzenergie needed to perform Infinity. */
+export const INFINITY_LIMIT = Big.raw(1, 30);
 /** Head-start upgrades can never skip past this era. */
 const START_ERA_CAP = 10;
 
@@ -39,20 +40,20 @@ export function prestigeGain(s: GameState, id: LayerId): Big {
   const l = LAYER_BY_ID[id];
   if (s.era < l.unlockEra && id !== 'infinity') return Big.ZERO;
   if (id === 'infinity' && (s.res.existence ?? Big.ZERO).lt(INFINITY_LIMIT)) return Big.ZERO;
-  const v = s.layerValue[id];
-  const lv = v.log10();
-  if (!Number.isFinite(lv) || lv < l.threshold) return Big.ZERO;
-  const gainLog = (lv - l.threshold) * l.exponent + prestigeMultiplierLog(s, id);
+  const lv = s.layerValue[id].log10();
+  if (!Number.isFinite(lv)) return Big.ZERO;
+  const x = (lv - l.threshold) / l.div;
+  if (x < 1) return Big.ZERO;
+  const gainLog = l.power * Math.log10(x) + prestigeMultiplierLog(s, id);
   return Big.pow10(gainLog).floor();
 }
 
 /** Value needed for the next whole unit of currency (for UI). */
 export function nextGainAt(s: GameState, id: LayerId): Big {
   const l = LAYER_BY_ID[id];
-  const cur = prestigeGain(s, id);
-  const target = cur.add(1);
-  const L = (target.log10() - prestigeMultiplierLog(s, id)) / l.exponent + l.threshold;
-  return Big.pow10(Math.max(L, l.threshold));
+  const target = prestigeGain(s, id).add(1);
+  const x = Math.pow(10, (target.log10() - prestigeMultiplierLog(s, id)) / l.power);
+  return Big.pow10(l.threshold + l.div * Math.max(1, x));
 }
 
 function keepUpgrades(s: GameState, layer: LayerId): boolean {

@@ -186,14 +186,18 @@ export const ECON = {
   /** log10 cost step per tier position as a fraction of the era span. */
   stepFrac: 0.15,
   /** payback seconds for a tier-0 building in era 1. */
-  basePayback: 14,
+  basePayback: 12,
   /** multiplicative payback growth per tier position. */
   paybackGrowth: 1.55,
   /** extra payback multiplier per era. */
-  eraPayback: 1.4,
+  eraPayback: 1.8,
   defaultGrowth: 1.15,
   /** additional cost growth per era beyond the first (later eras scale harder) */
   eraGrowth: 0.008,
+  /** discount exponent for older-era resource flows (production/consumption) */
+  flowDiscount: 0.85,
+  /** discount exponent for older-era resource costs */
+  costDiscount: 0.5,
 };
 
 function parseW(s?: string): Record<string, number> {
@@ -226,15 +230,15 @@ export function buildBuildingDefs(): BuildingDef[] {
       const cost: Record<string, number> = {};
       for (const [r, w] of Object.entries(parseW(s.cost))) {
         const lv = RES_BY_ID[r]!.lv;
-        cost[r] = round3(Math.max(1, (costValue * w) / Math.pow(10, lv)));
+        cost[r] = round3(Math.max(1, ((costValue * w) / Math.pow(10, lv)) * eraDiscount(era, r, ECON.costDiscount)));
       }
       const prod: Record<string, number> = {};
       for (const [r, w] of Object.entries(parseW(s.prod))) {
-        prod[r] = round3((prodValue * w) / Math.pow(10, RES_BY_ID[r]!.lv));
+        prod[r] = round3(((prodValue * w) / Math.pow(10, RES_BY_ID[r]!.lv)) * eraDiscount(era, r, ECON.flowDiscount));
       }
       const cons: Record<string, number> = {};
       for (const [r, w] of Object.entries(parseW(s.cons))) {
-        cons[r] = round3((prodValue * w) / Math.pow(10, RES_BY_ID[r]!.lv));
+        cons[r] = round3(((prodValue * w) / Math.pow(10, RES_BY_ID[r]!.lv)) * eraDiscount(era, r, ECON.flowDiscount));
       }
       const storage: Record<string, number> = {};
       for (const [r, mult] of Object.entries(parseW(s.storage))) {
@@ -253,6 +257,21 @@ export function buildBuildingDefs(): BuildingDef[] {
   }
   return out;
 }
+
+/**
+ * Older-era resources are exchanged at a discount: a building of era E that
+ * produces or consumes a resource native to era R < E does so at
+ * 10^(-k·(scale_E − scale_R)) of its nominal value. Without this, new eras
+ * would demand (or flood) old resources at the new era's value scale, which
+ * breaks every older production chain. Research data is universal.
+ */
+function eraDiscount(era: number, res: string, k: number): number {
+  if (UNIVERSAL.has(res)) return 1;
+  const rEra = RES_BY_ID[res]!.era;
+  if (rEra >= era) return 1;
+  return Math.pow(10, -k * (ERAS[era - 1]!.scale - ERAS[rEra - 1]!.scale));
+}
+const UNIVERSAL = new Set(['data']);
 
 function round4(n: number): number {
   return Math.round(n * 1e4) / 1e4;
