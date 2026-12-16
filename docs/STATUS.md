@@ -1,8 +1,23 @@
 # Projektstatus
 
-Ehrlicher Stand dieser Version (0.2.0 – „Cinematic Evolution“). „Fertig“ heißt: implementiert, im Spiel erreichbar und durch Unit-, E2E- oder Simulatortests abgedeckt.
+Ehrlicher Stand dieser Version (0.3.0 – „Lebendige Welt“). „Fertig“ heißt: implementiert, im Spiel erreichbar und durch Unit-, E2E- oder Simulatortests abgedeckt.
 
 ## Fertig
+
+**Welt als Spielfläche (Phase III, neu)** – Details: [ARCHITEKTUR.md](ARCHITEKTUR.md#welt-als-spielfläche-contentatlasts-engineworldts--seit-03)
+- Atlas aus 52 Orten auf 8 Maßstabsebenen (28 Standorte, 7 Regionen, 2 Kontinente, 2 Planeten, 6 Sternsysteme, 2 Galaxien, 4 Universen, Multiversum). Das Spiel beginnt an einer einzigen Basis; höhere Ebenen werden erst mit dem Fortschritt sichtbar.
+- Jede Anlage steht an einem Standort. Lagerstätten, Fläche/Überlast, Spezialisierung, Infrastruktur (Netz, Logistik, Erschließung), Modernisierung, Betriebsmodi (Spar/Normal/Volllast), Aus-Schalter und Prioritäten ändern die **echte** Produktion und den Verbrauch in `computeRates` – nicht nur die Anzeige (Unit-Tests).
+- Anlagen in der Welt antippen → Detailansicht mit Live-Werten, Faktortabelle, Hier bauen, Modernisieren, Modus, Aus, Priorität, Autokauf, Umsiedeln, zugehörige Forschung.
+- Gebiete: Erkunden (dauert, läuft offline weiter) → Erschließen → dort bauen. Frühere Gebiete bleiben besuchbar und verwaltbar.
+- Navigation: Ortsleiste mit „Ebene hinauf“ und Pfad, Herauszoomen, Marker antippen, Atlas-Baum. Eine 3D-Ansicht je Maßstab (Standort mit Anlagenkomplexen und Warenflüssen; Region, Kontinent, Planet, System, Galaxie, Universum, Multiversum als Karten mit Transportströmen).
+- Verwaltung über Maßstäbe: Komplex (Z2), Region (Z3, erkundet und erschließt selbständig), Kontinent/Planet (Z4), System (Z5), Galaxie (Z7), Universum (Z10), Multiversum (Z11).
+- Berater kennt die Welt (erschließbares Gebiet, erkundbares Gebiet, überfüllter Standort, Verwaltung verfügbar).
+- Spielstand v5 mit Migration: bestehende Stände werden auf die Standorte ihres Zeitalters verteilt.
+- Dev-Tab „Welt“: jeden Ort ansehen, kostenlos erkunden/erschließen, Anlagen hier hinzufügen, Verwaltungen schalten, alles erschließen und neu verteilen.
+
+**Kompatibilität (Phase III, neu)**
+- WebGL2-Probe, Float-Render-Target-Prüfung, Fehlerzählung und Pixel-Gesundheitsprüfung, Kontextverlust > 5 s → automatische Umschaltung auf eine vollwertige **2D-Karte** (Canvas 2D) mit denselben Orten, Pins, Panels und derselben Navigation. Manuell wählbar unter *Einstellungen → Weltdarstellung*. Ursachenanalyse „nur Planetenansicht / kein 3D“: [ARCHITEKTUR.md](ARCHITEKTUR.md#kompatibilität-befund-nur-planetenansicht--kein-3d).
+- Service Worker: alter Cache bleibt beim Update erhalten (verhindert fehlende Lazy-Chunks), Navigation ohne HTTP-Cache, Hinweis bei neuer Version, Chunk-Import mit einmaligem Neuladen.
 
 **Kern und Simulation**
 - Big-Number-Arithmetik mit vier Notationen, geklemmt gegen NaN, Infinity und negative Werte (Unit-Tests).
@@ -18,7 +33,7 @@ Ehrlicher Stand dieser Version (0.2.0 – „Cinematic Evolution“). „Fertig�
 **Speicherung**
 - IndexedDB mit Fallback auf localStorage und Arbeitsspeicher. Vier Slots, darunter ein Test-Slot.
 - Autosave sowie automatische Backups und Wiederherstellungspunkte vor riskanten Aktionen.
-- Export und Import mit Prüfsumme, versionierte Migrationen (v1 bis v4), Reparatur und Validierung beschädigter Stände.
+- Export und Import mit Prüfsumme, versionierte Migrationen (v1 bis v5), Reparatur und Validierung beschädigter Stände.
 
 **Präsentation (Phase II, neu)**
 - Eigene Render-Engine: 12 Ära-Szenen mit eigener Beleuchtung, Atmosphäre und Kamerapresets; 46 prozedurale Bauwerkstypen mit beweglichen Teilen (Vertex-Shader), Instancing je Typ, Distanz-LOD (hoch/niedrig), Einwachs-Animation, Aggregation großer Stückzahlen. Details: [ARCHITEKTUR.md](ARCHITEKTUR.md#darstellung-srcrender).

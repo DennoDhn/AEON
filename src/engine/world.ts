@@ -95,12 +95,16 @@ export function overflowFactor(load: number, cap: number): number {
   return (cap + 0.5 * (load - cap)) / load;
 }
 
+/** share of a deposit's nominal richness that turns into production (balancing knob) */
+export const DEPOSIT_EFFECT = 0.6;
+
 export function depositMul(siteId: string, b: BuildingDef): number {
   const d = node(siteId).deposits;
   if (!d) return 1;
   let m = 1;
   for (const r of Object.keys(b.prod)) m = Math.max(m, d[r] ?? 1);
-  return m;
+  // deposits are listed as their nominal richness; production gains 60 % of it (×1.5 → +30 %)
+  return 1 + (m - 1) * DEPOSIT_EFFECT;
 }
 
 export function specMul(spec: string | null, b: BuildingDef): number {
@@ -191,8 +195,8 @@ function anySite(s: GameState, b: BuildingDef): string {
 
 function addUnits(s: GameState, siteId: string, bid: string, n: number): void {
   const st = s.world.sites[siteId]!;
+  const t = tot(s); // read (and build) the cache before changing the site, or the new units count twice
   st.b[bid] = (st.b[bid] ?? 0) + n;
-  const t = tot(s);
   t[bid] = (t[bid] ?? 0) + n;
 }
 

@@ -24,6 +24,7 @@ async function main(): Promise<void> {
       const [{ buildProfile }, { deserialize }] = await Promise.all([import('./dev/tools'), import('./save/serialize')]);
       game.replaceState(deserialize(buildProfile(id as never, 4242)), `Testprofil ${id}`);
     },
+    devTools: () => import('./dev/tools'),
     exportSave: async () => (await import('./save/serialize')).exportSave(game.state),
     importSave: async (text: string) => game.replaceState((await import('./save/serialize')).importSave(text), 'Importiert'),
   };
@@ -57,7 +58,9 @@ async function loadWorld(game: Game, app: App): Promise<void> {
       if (!probe.ok) throw new Error(probe.reason);
       const world = new mod.World(canvas, () => game.state, () => game.rates.valueRate.log10(), () => game.rates);
       world.onFail = (why) => {
-        game.error(new Error(`3D-Welt abgeschaltet: ${why}`));
+        // expected, handled fallback: keep it in the diagnostics log, but not as a console error
+        game.diag.errors.push(`${new Date().toLocaleTimeString()} 3D-Welt abgeschaltet: ${why}`);
+        console.warn('3D-Welt abgeschaltet:', why);
         game.toast('Die 3D-Darstellung funktioniert auf diesem Gerät nicht zuverlässig – die 2D-Karte übernimmt.', 'warn');
         void loadFlat(game, app, canvas, why);
       };

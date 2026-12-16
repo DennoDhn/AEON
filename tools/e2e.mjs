@@ -165,18 +165,98 @@ await test('Berater: Hinweise aus dem Spielstand, Aktion ausführbar', async () 
   await page.locator('.modal .btn.primary').click();
 });
 
-await test('Welt-Steuerung: Ära-Ansicht, Kinomodus an/aus', async () => {
+await test('Welt-Steuerung: Atlas, Kinomodus an/aus', async () => {
   await page.click('.wdock .d-world');
-  await page.waitForSelector('.wsheet.open .ws-era');
-  await page.locator('.wsheet .ws-era').first().click();
-  await page.waitForTimeout(300);
-  const view = await ev(() => window.aeon.app.world?.view);
-  assert(view === 1, `view ${view}`);
+  await page.waitForSelector('.wsheet.open .ws-node');
+  await page.locator('.wsheet .ws-node', { hasText: 'Erste Basis' }).first().click();
+  await page.waitForTimeout(2500);
+  const place = await ev(() => window.aeon.app.place);
+  assert(place === 's_base', `place ${place}`);
   await ev(() => window.aeon.app.setCinematic(true));
   assert(await ev(() => document.body.classList.contains('cinematic')), 'cinematic not set');
   await page.keyboard.press('Escape');
   assert(!(await ev(() => document.body.classList.contains('cinematic'))), 'cinematic not left');
   await ev(() => { window.aeon.app.toggleWorldSheet(false); window.aeon.app.world?.followEra(); });
+});
+
+// ---------------------------------------------------------------- world system (Phase III)
+await test('Welt: frisches Spiel – Anlage bauen, in der Welt wählen, Betriebsmodus ändert Produktion', async () => {
+  await ev(() => window.aeon.loadProfile('fresh'));
+  await page.waitForTimeout(800);
+  await ev(() => { document.querySelectorAll('.modal-back').forEach((m) => m.remove()); window.aeon.game.state.res.energy = window.aeon.game.state.res.energy.add(50); });
+  await ev(() => window.aeon.app.open('build'));
+  await page.locator('.bcard .bbuy .btn.primary:not([disabled])').first().click();
+  await ev(() => window.aeon.app.close());
+  await page.waitForSelector('.bpin', { timeout: 8000 });
+  await page.waitForTimeout(600);
+  await page.locator('.bpin').first().click();
+  await page.waitForSelector('.drawer.open .mul-tbl');
+  const id = await ev(() => window.aeon.app.current?.id);
+  assert(id === 'facility', `panel ${id}`);
+  const r0 = await ev(() => window.aeon.game.rates.net.energy.toNumber());
+  await page.locator('.ctl .seg button', { hasText: 'Volllast' }).click();
+  await page.waitForTimeout(400);
+  const r1 = await ev(() => window.aeon.game.rates.net.energy.toNumber());
+  assert(Math.abs(r1 / r0 - 1.5) < 0.01, `${r0} -> ${r1}`);
+  await page.screenshot({ path: SHOTS + 'world-facility.png' });
+});
+
+await test('Welt: Ebene hinauf, Gebiet erkunden und erschließen, dort bauen, zurück zur Basis', async () => {
+  await ev(() => window.aeon.app.close());
+  await page.click('.pb-up');
+  await page.waitForTimeout(2500);
+  assert(await ev(() => window.aeon.app.place) === 'r_valley', 'nicht in der Region');
+  await ev(() => { window.aeon.game.state.res.data = window.aeon.game.state.res.data.add(100); });
+  await page.waitForSelector('.npin[data-id="s_vents"]');
+  await page.click('.npin[data-id="s_vents"]');
+  await page.waitForSelector('.pl-open .btn.primary:not([disabled])');
+  await page.click('.pl-open .btn.primary');
+  await ev(() => { window.aeon.game.speed = 50; });
+  await page.waitForFunction(() => !window.aeon.game.state.world.scan, null, { timeout: 20000 });
+  await ev(() => { window.aeon.game.speed = 1; const s = window.aeon.game.state; s.res.energy = s.res.energy.add(1e6); s.res.matter = s.res.matter.add(1e6); s.res.data = s.res.data.add(1e4); });
+  await page.waitForSelector('.pl-open .btn.primary:not([disabled])', { timeout: 5000 });
+  await page.click('.pl-open .btn.primary');
+  await page.waitForTimeout(2500);
+  assert(await ev(() => window.aeon.app.place) === 's_vents', 'neues Gebiet nicht betreten');
+  await ev(() => window.aeon.app.openPlace('s_vents'));
+  await page.locator('.blist .btn.primary:not([disabled])').first().click();
+  const n = await ev(() => Object.values(window.aeon.game.state.world.sites.s_vents.b).reduce((a, b) => a + b, 0));
+  assert(n >= 1, 'keine Anlage im neuen Gebiet');
+  await page.screenshot({ path: SHOTS + 'world-new-site.png' });
+  await ev(() => window.aeon.app.close());
+  await page.click('.wdock .d-world');
+  await page.locator('.wsheet .ws-node', { hasText: 'Erste Basis' }).first().click();
+  await page.waitForTimeout(2500);
+  assert(await ev(() => window.aeon.app.place) === 's_base', 'Basis nicht wieder besucht');
+  await ev(() => window.aeon.app.toggleWorldSheet(false));
+});
+
+await test('Welt: Regionalverwaltung erschließt und verwaltet selbständig', async () => {
+  await ev(() => window.aeon.loadProfile('bot10m'));
+  await page.waitForTimeout(800);
+  await ev(() => document.querySelectorAll('.modal-back').forEach((m) => m.remove()));
+  // the 10-minute bot sits right at the era-3 threshold; region governance needs era 3
+  await ev(async () => { const s = window.aeon.game.state; if (s.era < 3) { (await window.aeon.devTools()).setEra(s, 3); window.aeon.game.refreshRates(); } });
+  const before = await ev(() => Object.keys(window.aeon.game.state.world.sites).filter((k) => ['s_campus', 's_crater', 's_lanth'].includes(k)).length);
+  for (let i = 0; i < 20 && await page.$('.seq'); i++) { await page.click('.seq-skip').catch(() => {}); await page.waitForTimeout(250); }
+  await ev(() => window.aeon.app.openPlace('r_tech'));
+  await page.click('.gov .toggle');
+  await ev(() => { window.aeon.game.speed = 40; });
+  await page.waitForFunction((b) => Object.keys(window.aeon.game.state.world.sites).filter((k) => ['s_campus', 's_crater', 's_lanth'].includes(k)).length > b, before, { timeout: 60000 });
+  await ev(() => { window.aeon.game.speed = 1; });
+});
+
+await test('Welt: alle Maßstabsebenen rendern (Standort bis Multiversum)', async () => {
+  await ev(() => window.aeon.loadProfile('allEras'));
+  await page.waitForTimeout(800);
+  await ev(() => document.querySelectorAll('.modal-back').forEach((m) => m.remove()));
+  for (const id of ['s_base', 'r_valley', 'c_kerrah', 'p_home', 'sys_home', 'g_home', 'u_prime', 'mv', 's_omega']) {
+    await ev((i) => window.aeon.app.world.showNode(i, true, 'instant'), id);
+    await page.waitForTimeout(500);
+    const at = await ev(() => window.aeon.app.place);
+    assert(at === id, `${id} -> ${at}`);
+  }
+  await ev(() => window.aeon.app.world.followEra());
 });
 
 await test('Speichern + Neuladen behält Fortschritt (IndexedDB)', async () => {
@@ -243,6 +323,47 @@ await test('Desktop-Layout', async () => {
   await p2.waitForTimeout(1500);
   await p2.screenshot({ path: SHOTS + 'desktop.png' });
   await p2.close();
+});
+
+await test('Ohne WebGL: 2D-Karte übernimmt, Orte und Anlagen bedienbar', async () => {
+  const b2 = await chromium.launch({ args: ['--disable-3d-apis', '--disable-webgl'] });
+  const p2 = await (await b2.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+  const errs2 = [];
+  p2.on('pageerror', (e) => errs2.push(e.message));
+  await p2.goto(BASE);
+  await p2.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await p2.waitForFunction(() => window.aeon.app.world?.kind === '2d', null, { timeout: 15000 });
+  await p2.evaluate(() => { const s = window.aeon.game.state; s.res.energy = s.res.energy.add(100); window.aeon.app.open('build'); });
+  await p2.locator('.bcard .bbuy .btn.primary:not([disabled])').first().click();
+  await p2.evaluate(() => window.aeon.app.close());
+  await p2.waitForSelector('.bpin');
+  await p2.waitForTimeout(500);
+  await p2.locator('.bpin').first().click();
+  await p2.waitForSelector('.drawer.open .mul-tbl');
+  await p2.evaluate(() => window.aeon.app.close());
+  await p2.click('.pb-up');
+  await p2.waitForSelector('.npin[data-id="s_vents"]');
+  await p2.screenshot({ path: SHOTS + 'world-2d.png' });
+  await b2.close();
+  assert(errs2.length === 0, errs2.join(' | '));
+});
+
+await test('Kontextverlust: 3D schaltet nach 5 s auf die 2D-Karte um, Spiel läuft weiter', async () => {
+  const p2 = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const errs2 = [];
+  p2.on('pageerror', (e) => errs2.push(e.message));
+  p2.on('console', (m) => { if (m.type() === 'error') errs2.push(m.text()); });
+  await p2.goto(BASE);
+  await p2.waitForFunction(() => window.aeon?.app?.world?.kind === '3d', null, { timeout: 30000 });
+  await p2.waitForTimeout(1000);
+  await p2.evaluate(() => document.querySelector('canvas#world').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
+  await p2.waitForFunction(() => window.aeon.app.world?.kind === '2d', null, { timeout: 12000 });
+  const t0 = await p2.evaluate(() => window.aeon.game.state.time.played);
+  await p2.waitForTimeout(1500);
+  const t1 = await p2.evaluate(() => window.aeon.game.state.time.played);
+  assert(t1 > t0, `Spielzeit steht: ${t0} -> ${t1}`);
+  await p2.close();
+  assert(errs2.filter((e) => !/GPU stall|GL Driver/.test(e)).length === 0, errs2.join(' | '));
 });
 
 await test('Keine Laufzeitfehler insgesamt', async () => {

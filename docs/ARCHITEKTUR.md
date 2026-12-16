@@ -61,8 +61,49 @@ Abwesenheit wird **mit der vollständigen Simulation** nachgespielt: Produktion,
 
 - **Backend.** Bevorzugt IndexedDB, sonst localStorage, sonst Arbeitsspeicher. `navigator.storage.persist()` wird angefragt.
 - **Slots.** `main`, `slot2`, `slot3` und `test`. Autosave alle 30 s sowie bei `visibilitychange` und `pagehide`. Automatische Sicherung alle 10 min, außerdem vor Prestige, Import, Slotwechsel und jeder Dev-Aktion. Bis zu 12 Backups je Slot.
-- **Versionierte Migrationen.** `SAVE_VERSION` ist derzeit 4. `migrate()` führt die Schritte 1→2→3→4 aus. Danach repariert `revive()` defekte Werte (NaN, negativ, unbekannte IDs) und `validateState()` meldet Probleme.
+- **Versionierte Migrationen.** `SAVE_VERSION` ist derzeit 5. `migrate()` führt die Schritte 1→2→3→4→5 aus. Danach repariert `revive()` defekte Werte (NaN, negativ, unbekannte IDs) und `validateState()` meldet Probleme.
 - **Export.** Base64-JSON mit Prüfsumme. Ein manipulierter oder beschädigter Import wird abgelehnt.
+
+## Welt als Spielfläche (`content/atlas.ts`, `engine/world.ts`) – seit 0.3
+
+Die Wirtschaft ist räumlich. `s.buildings` bleibt die **maßgebliche Gesamtzahl** je Gebäudetyp (Kosten, Prestige, Erfolge, Bots rechnen weiter damit); `s.world.sites` verteilt genau diese Stückzahlen auf Standorte. `syncWorld` hält beide Seiten deckungsgleich (Test „placement sums“).
+
+- **Atlas.** Ein fester Baum aus 52 Knoten auf 8 Maßstabsebenen: Standort (28) → Region (7) → Kontinent → Planet → Sternsystem → Galaxie → Universum → Multiversum. Jeder Standort hat Zeitalterfenster, Fläche (`cap`), Lagerstätten (z. B. Erz ×1,5), erlaubte Gebäudezweige und Kosten fürs Erkunden/Erschließen. Ein neuer Spielstand beginnt an `s_base`; `horizon(s)` ist die höchste Ebene, die der Fortschritt schon erreicht hat – höhere Ebenen sind weder sichtbar noch ansteuerbar.
+- **Erkunden → Erschließen → Bauen.** Erkunden kostet Ressourcen und Zeit (läuft auch offline weiter), Erschließen kostet einmalig. Neue Anlagen entstehen am aktuell betrachteten Standort, wenn er Platz hat und den Typ zulässt, sonst am besten freien Standort (`placeScore`: Lagerstätte, Spezialisierung, Auslastung).
+- **Wirksame Stückzahl.** `computeRates` rechnet mit `effective(s)`: je Standort und Typ `n × Lagerstätte × Spezialisierung × Modernisierung × Logistik × Betriebsmodus × Überlast`. Daraus folgen Produktion *und* Verbrauch; der Detailbildschirm zeigt jeden Faktor einzeln.
+  - Lagerstätte: `1 + (m−1)·0,6` (`DEPOSIT_EFFECT`, Balancing-Stellschraube).
+  - Spezialisierung (ab 12 Anlagen): passende Zweige ×1,15, übrige ×0,92.
+  - Modernisierung (Stufe 0–5, Obergrenze wächst mit erforschten Zweig-Techs): Produktion ×1,12, Verbrauch ×1,04 je Stufe; Kosten linear in der Gruppengröße.
+  - Infrastruktur: Versorgungsnetz (−5 % Verbrauch/Stufe), Logistik (+3 % Produktion, +10 % Lager), Erschließung (+50 % Fläche).
+  - Betriebsmodus: Spar (×0,7 Produktion / ×0,45 Verbrauch), Normal, Volllast (×1,5 / ×2,0); dazu Aus und eine Kaufpriorität je Typ.
+  - Überlast: Anlagen über der Fläche arbeiten mit 50 %. Die Fläche wächst mit späteren Zeitaltern (Verdichtung bis ×16), alte Standorte bleiben so nutzbar.
+- **Verwaltung (Automatisierung über Maßstäbe).** `tickGovernors` läuft im Automatik-Takt. Komplex-/Standortsteuerung ab Zeitalter 2 (Fläche, Modernisierung, Netz/Logistik), Regionalverwaltung ab 3 (zusätzlich: erkundet und erschließt neue Standorte der Region, wählt Spezialisierungen), Kontinental/Planetar ab 4, System ab 5, Galaxie ab 7, Universum ab 10, Multiversum ab 11. Eine höhere Verwaltung deckt alle Unterknoten ab. Ausgegeben wird höchstens ein fester Anteil des Bestands (25–30 %).
+- **Prestige.** Anlagen, Modernisierung und Modi verschwinden mit dem Lauf; Land, Erkundung, Infrastruktur und Verwaltungen bleiben (`resetWorldRun`).
+- **Speicherstand.** `SAVE_VERSION` 5. Die Migration 4→5 verteilt vorhandene Gebäude auf die Standorte ihres Zeitalters und markiert sie als erschlossen; ältere Stände laufen 1→…→5.
+
+## Darstellung der Welt (Phase III)
+
+`WorldView` (`render/api.ts`) ist die Schnittstelle zwischen Oberfläche und Darstellung. Es gibt zwei Umsetzungen:
+
+| Umsetzung | Datei | Wann |
+|---|---|---|
+| `World` (`kind '3d'`) | `render/world.ts`, `render/scenes/atlas.ts` | WebGL2 verfügbar und Gesundheitsprüfung bestanden |
+| `FlatWorld` (`kind '2d'`) | `render/flat.ts` | kein WebGL2, Fehler im 3D-Pfad, oder Einstellung *Weltdarstellung: 2D-Karte* |
+
+- Die 3D-Standortansicht zeigt die Anlagen des Standorts als Komplexe (Instancing je Typ), Straßen, Lagerstätten und Warenflüsse; Karten-Ebenen (Region bis Multiversum) zeigen Kinder als Marker mit Zustand, Verbindungen und Transportströmen.
+- **Pins** (`ui/worldui.ts`) sind HTML-Elemente über der Welt: die 12 größten Anlagengruppen bzw. die Kinderknoten. Tippen öffnet das Anlagen- bzw. Gebietspanel. Pins werden aus Bildschirmrändern, Leisten und Bottom-Sheet herausgehalten.
+- **Navigation.** Ortsleiste (Ebene hinauf, Pfad, Verwalten), Herauszoomen über die Kamera wechselt eine Ebene hinauf, Tippen auf einen Marker hinein, der Atlas-Baum im Welt-Sheet springt überallhin (nur bis zum Horizont).
+- **2D-Karte.** Canvas 2D ohne WebGL: Standort mit Hub, Sechseck-Feldern je Anlagengruppe, Straßen und Flusspunkten; Karten-Ebenen mit Hintergrund je Maßstab. Gleiche Pins, gleiche Panels, gleiche Navigation (Ziehen, Rad/Pinch, Tippen).
+
+### Kompatibilität: Befund „nur Planetenansicht / kein 3D“
+
+Echte Geräte standen nicht zur Verfügung. Die Ursachen wurden aus dem Code und durch Nachstellen in headless Chromium (SwiftShader sowie `--disable-3d-apis` für „kein WebGL“) ermittelt; Kontextverlust und fehlende Float-Erweiterungen sind nur im Code behandelt, nicht auf Hardware nachgestellt:
+
+1. **Three.js r18x setzt WebGL2 voraus.** Die alte Prüfung akzeptierte auch WebGL1; Geräte ohne WebGL2 (ältere iOS-Versionen, Blocklisten-GPUs) bekamen eine Ausnahme beim Renderer-Aufbau und sahen nur den Hintergrund. Jetzt: WebGL2-Probe vorab.
+2. **Float-Render-Targets.** Bloom braucht `EXT_color_buffer_float`/half-float. Fehlt die Erweiterung, wird ohne Nachbearbeitung gerendert statt schwarz.
+3. **Veralteter Service-Worker-Cache.** Der alte Service Worker löschte beim Update alle alten Caches sofort. Eine noch offene Seite lud danach Lazy-Chunks (die 3D-Engine wird nachgeladen) mit 404 – übrig blieb die statische Oberfläche. Jetzt: der vorherige Cache bleibt erhalten, Navigationen gehen mit `no-cache`, `updateViaCache: 'none'`, Chunk-Import mit einmaligem Neuladen, Hinweis bei neuer Version.
+4. **„Nur Planet“** war in 0.2 die Orbital-Szene ab Zeitalter 5: Wer dort einstieg, sah nur den Planeten, nicht seine Anlagen – Spielfläche gab es nicht. Seit 0.3 öffnet das Spiel den Standort mit den eigenen Anlagen.
+5. **Laufzeitfehler und Kontextverlust.** Renderfehler werden gezählt, nach dem ersten Bild prüft ein 16×16-`readPixels`, ob überhaupt gezeichnet wird; ein Kontextverlust über 5 s oder wiederholte Fehler schalten auf die 2D-Karte um (`onFail`).
 
 ## Darstellung (`src/render`)
 

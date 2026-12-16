@@ -14,7 +14,7 @@ import { buildingCost, buyBuilding, canAfford, isBuildingUnlocked, maxBuyable } 
 import { hasFeature, markDirty } from '../../engine/modifiers';
 import { canResearch, research, techCost, techStatus } from '../../engine/progression';
 import {
-  accepts, branchTechs, buildInfra, canGovern, canInfra, canModernize, canOpen, canScan, canSpecialize, depositMul, effective, governedBy,
+  DEPOSIT_EFFECT, accepts, branchTechs, buildInfra, canGovern, canInfra, canModernize, canOpen, canScan, canSpecialize, depositMul, effective, governedBy,
   groupInfo, infraCost, isOpen, lvMax, MODERN_MAX, modernize, modernizeCost, moveUnits, nodeBuildings, nodeOpenSites, nodeUnits, openCost, openSite,
   reachable, scanCost, scanTime, setGov, setMode, setOff, setPrio, setSpec, siteCapacity, siteLoad, SPEC_MIN_LOAD, startScan, suggestSpec, visible,
 } from '../../engine/world';
@@ -108,7 +108,7 @@ export class PlacePanel extends Panel {
     const eras = n.eras!;
     facts.append(h('div', null, h('small', null, 'Bauweise'), h('b', null, eras[0] === eras[1] ? ERAS[eras[0] - 1]!.name : `${ERAS[eras[0] - 1]!.name} – ${ERAS[eras[1] - 1]!.name}`)));
     if (n.deposits) {
-      facts.append(h('div', null, h('small', null, 'Vorkommen'), h('b', { class: 'row', style: 'gap:6px' }, ...Object.entries(n.deposits).map(([r, v]) => h('span', { class: 'dep', title: `${resName(r)}: Anlagen, die ${resName(r)} erzeugen, produzieren hier ×${v}` }, h('span', { style: `color:${RES_BY_ID[r]?.color}` }, resGlyph(r, 14)), `${resName(r)} ×${v}`)))));
+      facts.append(h('div', null, h('small', null, 'Vorkommen'), h('b', { class: 'row', style: 'gap:6px' }, ...Object.entries(n.deposits).map(([r, v0]) => [r, +(1 + (v0 - 1) * DEPOSIT_EFFECT).toFixed(2)] as const).map(([r, v]) => h('span', { class: 'dep', title: `${resName(r)}: Anlagen, die ${resName(r)} erzeugen, produzieren hier ×${v}` }, h('span', { style: `color:${RES_BY_ID[r]?.color}` }, resGlyph(r, 14)), `${resName(r)} ×${v}`)))));
     }
     if (!st) { this.el.append(facts); this.buildLockedSite(n); return; }
     const capBar = progress(0);
@@ -281,7 +281,7 @@ export class PlacePanel extends Panel {
       setText(have, `hier ${st.world.sites[site]?.b[b.id] ?? 0} · gesamt ${st.buildings[b.id] ?? 0}`);
     });
     return h('div', { class: 'card brow' },
-      h('div', null, h('div', { class: 'row', style: 'gap:6px' }, h('span', { style: `color:${RES_BY_ID[mainRes(b)]?.color}` }, resGlyph(mainRes(b), 15)), h('h3', null, b.name), dep > 1 ? h('span', { class: 'pill good', title: 'Vorkommen am Standort' }, `×${dep}`) : null), have),
+      h('div', null, h('div', { class: 'row', style: 'gap:6px' }, h('span', { style: `color:${RES_BY_ID[mainRes(b)]?.color}` }, resGlyph(mainRes(b), 15)), h('h3', null, b.name), dep > 1 ? h('span', { class: 'pill good', title: 'Vorkommen am Standort' }, `×${dep.toFixed(2)}`) : null), have),
       h('div', { class: 'bbuy' }, cost, btn));
   }
 
@@ -528,7 +528,7 @@ export class FacilityPanel extends Panel {
     const targets = Object.keys(s.world.sites).filter((id) => id !== site && accepts(id, b));
     if (targets.length && (st.b[b.id] ?? 0) > 0) {
       this.el.append(h('div', { class: 'section-title' }, 'Verlagern'));
-      const sel = h('select', { class: 'inp' }, ...targets.map((id) => h('option', { value: id }, `${NODE_BY_ID[id]!.name} (${siteLoad(s, id)}/${siteCapacity(s, id)}${depositMul(id, b) > 1 ? ` · Vorkommen ×${depositMul(id, b)}` : ''})`)));
+      const sel = h('select', { class: 'inp' }, ...targets.map((id) => h('option', { value: id }, `${NODE_BY_ID[id]!.name} (${siteLoad(s, id)}/${siteCapacity(s, id)}${depositMul(id, b) > 1 ? ` · Vorkommen ×${depositMul(id, b).toFixed(2)}` : ''})`)));
       const qty = h('select', { class: 'inp' }, ...[['0.25', '25 %'], ['0.5', '50 %'], ['1', 'alle']].map(([v, l]) => h('option', { value: v }, l)));
       const mv = h('button', { class: 'btn sm', onclick: () => {
         const have = this.s.world.sites[site]?.b[b.id] ?? 0;
