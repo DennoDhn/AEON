@@ -27,7 +27,7 @@ type Tab = 'res' | 'unlock' | 'time' | 'diag' | 'profiles';
 export class DevPanel extends Panel {
   id = 'dev';
   title = 'Entwicklerwerkzeuge';
-  icon = '🛠';
+  icon = 'dev';
   override wide = true;
   private tab: Tab = 'res';
   private res = 'energy';
@@ -39,7 +39,7 @@ export class DevPanel extends Panel {
 
   build(): void {
     const s = this.s;
-    this.el.append(h('div', { class: 'card warn-card' }, h('b', null, '⚠ Entwicklerwerkzeuge'),
+    this.el.append(h('div', { class: 'card warn-card' }, h('b', null, 'Entwicklerwerkzeuge'),
       h('p', { class: 'small' }, 'Jede Manipulation legt vorher automatisch einen Wiederherstellungspunkt an und markiert den Spielstand dauerhaft als Testprofil. Für gefahrloses Testen den Testslot verwenden (Einstellungen → Spielstände).'),
       s.meta.isTest ? h('p', { class: 'small warn' }, `Dieser Stand ist ein Testprofil: ${s.meta.testReason}`) : null));
     this.el.append(seg<Tab>([['res', 'Ressourcen'], ['unlock', 'Freischalten'], ['time', 'Zeit'], ['diag', 'Diagnose'], ['profiles', 'Testprofile']], this.tab, (v) => { this.tab = v; this.invalidate(); }));
@@ -72,7 +72,7 @@ export class DevPanel extends Panel {
   private resTab(): void {
     const s = this.s;
     const sel = h('select', { onchange: (e: Event) => { this.res = (e.target as HTMLSelectElement).value; this.invalidate(); } },
-      ...RESOURCES.map((r) => h('option', { value: r.id, selected: r.id === this.res }, `${r.icon} ${r.name}${r.meta ? ' (Meta)' : ''}`)));
+      ...RESOURCES.map((r) => h('option', { value: r.id, selected: r.id === this.res }, `${r.name}${r.meta ? ' (Meta)' : ''}`)));
     const amount = h('input', { type: 'text', value: '1e6', style: 'width:110px', placeholder: 'z. B. 1e30, 5 Mrd, 2|1e6' });
     const cur = h('b');
     this.bind(() => setText(cur, fmt(this.s.res[this.res] ?? Big.ZERO)));
@@ -129,7 +129,7 @@ export class DevPanel extends Panel {
       if (v > 1) markTest(g.state, `Zeitraffer ${v}×`);
       this.invalidate();
     });
-    const pause = this.btn(g.paused ? '▶ Fortsetzen' : '⏸ Pausieren', () => { g.paused = !g.paused; this.invalidate(); }, g.paused ? 'primary' : 'ghost');
+    const pause = this.btn(g.paused ? 'Fortsetzen' : 'Pausieren', () => { g.paused = !g.paused; this.invalidate(); }, g.paused ? 'primary' : 'ghost');
     const step = this.btn('Einzelner Tick (1 s)', () => { tick(g.state, 1); g.refreshRates(); this.app.update(); });
     this.el.append(h('div', { class: 'card' }, h('h3', null, 'Spielgeschwindigkeit'), speedSeg, h('div', { class: 'row', style: 'gap:6px;margin-top:6px' }, pause, step),
       h('p', { class: 'tiny muted' }, 'Hohe Geschwindigkeiten nutzen größere Simulationsschritte (max. 5 s je Schritt).')));

@@ -1,16 +1,18 @@
+import { RES_BY_ID } from '../../content/resources';
 import { BUILDINGS, type BuildingDef } from '../../content/buildings';
 import { ERAS } from '../../content/eras';
 import { buildingCost, buyBuilding, canAfford, isBuildingUnlocked, maxBuyable } from '../../engine/economy';
 import { hasFeature, markDirty, milestoneCount, nextMilestone } from '../../engine/modifiers';
 import { TECH_BY_ID } from '../../content/techs';
-import { costChips, fmt, h, resIcon, resName, setText, toggle } from '../dom';
+import { costChips, fmt, h, resName, setText, toggle } from '../dom';
+import { resGlyph } from '../icons';
 import { Panel } from '../panel';
 import { prefs, savePrefs } from '../prefs';
 
 export class BuildPanel extends Panel {
   id = 'build';
   title = 'Bauen';
-  icon = '⬢';
+  icon = 'build';
   private collapsed = new Set<number>();
   private showLocked = false;
 
@@ -47,7 +49,7 @@ export class BuildPanel extends Panel {
     }
     this.el.append(h('div', { class: 'row wrap', style: 'margin-bottom:6px' }, segEl, h('span', { class: 'spacer' }),
       h('label', { class: 'row small muted' }, toggle(this.showLocked, (v) => { this.showLocked = v; this.invalidate(); }), 'Gesperrte zeigen')));
-    if (s.challenge.active) this.el.append(h('p', { class: 'small warn' }, '⚠ Herausforderung aktiv – besondere Regeln gelten (siehe Herausforderungen).'));
+    if (s.challenge.active) this.el.append(h('p', { class: 'small warn' }, 'Herausforderung aktiv – besondere Regeln gelten (siehe Herausforderungen).'));
     for (let era = s.era; era >= 1; era--) {
       const list = BUILDINGS.filter((b) => b.era === era && (isBuildingUnlocked(s, b) || this.showLocked));
       if (!list.length) continue;
@@ -82,7 +84,7 @@ export class BuildPanel extends Panel {
     });
     const kindLbl = { producer: 'Produzent', converter: 'Umwandler', booster: 'Verstärker', storage: 'Speicher' }[b.kind];
     const meta = h('div', { class: 'bmeta' }, h('span', { class: 'pill' }, kindLbl));
-    if (b.kind === 'converter') meta.append(h('span', { class: 'pill' }, 'verbraucht: ', ...Object.keys(b.cons).map((r) => h('span', { title: resName(r) }, resIcon(r)))));
+    if (b.kind === 'converter') meta.append(h('span', { class: 'pill' }, 'verbraucht: ', ...Object.keys(b.cons).map((r) => h('span', { class: 'cg', title: resName(r), style: `color:${RES_BY_ID[r]?.color}` }, resGlyph(r, 12)))));
     const right = h('div', { class: 'bbuy' }, costEl, buyBtn);
     const card = h('div', { class: `card bcard${unlocked ? '' : ' locked'}` },
       h('div', null, h('div', { class: 'bname' }, countEl, h('h3', null, b.name)), h('p', null, b.desc), outEl, effEl),
@@ -90,7 +92,7 @@ export class BuildPanel extends Panel {
     if (!unlocked && b.requires) card.append(h('p', { class: 'small warn', style: 'grid-column:1/-1' }, `Benötigt Forschung: ${TECH_BY_ID[b.requires]?.name ?? b.requires}`));
     if (unlocked && (b.kind === 'converter' || b.kind === 'producer')) {
       const pb = h('button', { class: 'btn tiny ghost', title: 'Betrieb pausieren/fortsetzen (keine Produktion, kein Verbrauch)' });
-      const sync = () => { const on = !!this.s.paused[b.id]; pb.textContent = on ? '▶ fortsetzen' : '⏸'; pb.classList.toggle('warn', on); card.classList.toggle('paused', on); };
+      const sync = () => { const on = !!this.s.paused[b.id]; pb.textContent = on ? 'Fortsetzen' : 'Pause'; pb.classList.toggle('warn', on); card.classList.toggle('paused', on); };
       pb.addEventListener('click', () => {
         if (this.s.paused[b.id]) { delete this.s.paused[b.id]; this.s.auto.goalPaused = this.s.auto.goalPaused.filter((x) => x !== b.id); }
         else this.s.paused[b.id] = 1;
@@ -130,17 +132,17 @@ export class BuildPanel extends Panel {
       } else if (b.kind === 'storage') {
         setText(outEl, `Kapazität: ${Object.entries(b.storage).map(([r, v]) => `+${fmt(v)} ${resName(r)} je Einheit`).join(', ')}`);
       } else if (outs && c > 0) {
-        setText(outEl, Object.entries(outs).map(([r, v]) => `${resIcon(r)} ${fmt(v)}/s (${fmt(v.div(c))} je Einheit)`).join(' · '));
+        setText(outEl, Object.entries(outs).map(([r, v]) => `${resName(r)} ${fmt(v)}/s (${fmt(v.div(c))} je Einheit)`).join(' · '));
       } else {
-        setText(outEl, `Basis: ${Object.entries(b.prod).map(([r, v]) => `${resIcon(r)} ${fmt(v)}/s`).join(' · ')}`);
+        setText(outEl, `Basis: ${Object.entries(b.prod).map(([r, v]) => `${resName(r)} ${fmt(v)}/s`).join(' · ')}`);
       }
       const eff = rates.eff[b.id];
       if (st.paused[b.id]) {
-        setText(effEl, st.auto.goalPaused.includes(b.id) ? '⏸ Pausiert durch Zielschutz (schont Ressourcen für das nächste Zeitalter)' : '⏸ Pausiert');
+        setText(effEl, st.auto.goalPaused.includes(b.id) ? 'Pausiert durch Zielschutz (schont Ressourcen für das nächste Zeitalter)' : 'Pausiert');
         effEl.className = 'eff warn';
       } else if (eff !== undefined && eff < 0.995) {
         const short = Object.keys(b.cons).filter((r) => rates.bottlenecks.includes(r));
-        setText(effEl, `⚠ Auslastung ${(eff * 100).toFixed(0)} % – Engpass: ${short.map(resName).join(', ')}`);
+        setText(effEl, `Auslastung ${(eff * 100).toFixed(0)} % – Engpass: ${short.map(resName).join(', ')}`);
         effEl.className = 'eff bad';
       } else setText(effEl, '');
       const nm = nextMilestone(c);

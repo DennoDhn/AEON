@@ -13,7 +13,7 @@ type Tab = 'projects' | 'expeditions' | 'artifacts';
 export class ExpansionPanel extends Panel {
   id = 'expansion';
   title = 'Expansion';
-  icon = '✦';
+  icon = 'expansion';
   override wide = true;
   private tab: Tab = 'projects';
   private selSys: number | null = null;

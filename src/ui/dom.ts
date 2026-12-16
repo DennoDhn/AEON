@@ -1,4 +1,5 @@
 import { Big, formatBig, type BigLike, type Notation } from '../core/bignum';
+import { resGlyph } from './icons';
 import { RES_BY_ID } from '../content/resources';
 
 type Child = Node | string | number | null | undefined | false;
@@ -69,7 +70,7 @@ export function costChips(cost: Record<string, Big>, have: Record<string, Big>, 
       const rate = rates[r];
       if (rate && rate.gt(0)) tip = ` (${fmtTime(c.sub(have[r] ?? Big.ZERO).div(rate).toNumber())})`;
     }
-    return h('span', { class: `cost ${ok ? 'ok' : 'no'}`, title: resName(r) }, h('span', { style: `color:${resColor(r)}` }, resIcon(r)), fmt(c), tip ? h('span', { class: 'muted tiny' }, tip) : null);
+    return h('span', { class: `cost ${ok ? 'ok' : 'no'}`, title: resName(r) }, h('span', { class: 'cg', style: `color:${resColor(r)}` }, resGlyph(r, 13)), fmt(c), tip ? h('span', { class: 'muted tiny' }, tip) : null);
   });
 }
 

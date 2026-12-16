@@ -13,7 +13,7 @@ const SLOT_NAMES: Record<SlotId, string> = { main: 'Hauptspielstand', slot2: 'Sp
 export class SettingsPanel extends Panel {
   id = 'settings';
   title = 'Einstellungen';
-  icon = '⚙';
+  icon = 'settings';
   override wide = true;
   private slots: SlotRecord[] = [];
   private backups: BackupRecord[] = [];
@@ -56,7 +56,9 @@ export class SettingsPanel extends Panel {
       this.row('Zahlenformat', seg<Notation>([['compact', '1.2 Mrd'], ['letters', '1.2 aa'], ['scientific', '1.2e9'], ['engineering', '1.2e9 (3er)']], prefs.notation, (v) => { prefs.notation = v; savePrefs(); }), `Beispiel: ${fmt(Big.fromNumber(1234567890))}`),
       this.row('Prestige bestätigen', toggle(prefs.confirmPrestige, (v) => { prefs.confirmPrestige = v; savePrefs(); }), 'Sicherheitsabfrage vor jedem Reset'),
       this.row('Schwebende Zahlen', toggle(prefs.floaters, (v) => { prefs.floaters = v; savePrefs(); }), 'Zeigt Impulsgewinne als Animation'),
-      this.row('Reduzierte Bewegung', toggle(prefs.reducedMotion, (v) => { prefs.reducedMotion = v; savePrefs(); }), 'Weniger Kamerabewegung, keine Blitze'));
+      this.row('Reduzierte Bewegung', toggle(prefs.reducedMotion, (v) => { prefs.reducedMotion = v; savePrefs(); }), 'Weniger Kamerabewegung, keine Blitze'),
+      this.row('Filmsequenzen', seg<'full' | 'short' | 'off'>([['full', 'Voll'], ['short', 'Kurz'], ['off', 'Aus']], prefs.sequences, (v) => { prefs.sequences = v; savePrefs(); }), 'Zeitalter, Durchbrüche, Megaprojekte, Prestige – jederzeit überspringbar (Esc)'),
+      this.row('Berater', toggle(prefs.advisor, (v) => { prefs.advisor = v; savePrefs(); }), 'Hinweise aus deinem aktuellen Spielstand; aus = nur das Zeitalterziel'));
   }
 
   private graphics(): void {
@@ -93,7 +95,7 @@ export class SettingsPanel extends Panel {
         h('div', { class: 'row', style: 'gap:4px' },
           cur ? h('button', { class: 'btn small primary', onclick: () => void g.save('manual') }, 'Speichern')
             : h('button', { class: 'btn small', onclick: () => void this.switchSlot(id) }, rec ? 'Laden' : 'Neu beginnen'),
-          rec && !cur ? h('button', { class: 'btn small danger', onclick: () => void this.deleteSlot(id) }, '🗑') : null)));
+          rec && !cur ? h('button', { class: 'btn small danger', onclick: () => void this.deleteSlot(id) }, 'Löschen') : null)));
     }
     this.section('Spielstände', ...slotRows,
       h('div', { class: 'row wrap', style: 'gap:6px;margin-top:8px' },

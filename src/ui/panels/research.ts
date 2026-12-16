@@ -16,7 +16,7 @@ const STATUS_LABEL: Record<TechStatus, string> = {
 export class ResearchPanel extends Panel {
   id = 'research';
   title = 'Forschung';
-  icon = '⚛';
+  icon = 'research';
   override wide = true;
   private filter: Filter = 'available';
   private view: View = 'list';

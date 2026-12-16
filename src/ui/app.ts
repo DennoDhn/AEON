@@ -1,26 +1,37 @@
 /**
- * Main UI shell: top bar, resource strip, goal banner, world layer controls,
- * pulse & abilities, tab bar with progressive disclosure, drawer panels,
- * event cards, toasts and modal flows.
+ * Main UI shell. The 3D world is the centre of the screen; the interface sits
+ * around it in calm, compact layers:
+ *  - top bar: era badge with progress ring, resources (left rail on desktop),
+ *  - guide banner: the most important advisor hint from the live state,
+ *  - world dock: era views, camera presets, focus, cinematic mode, fullscreen,
+ *  - action cluster: energy pulse and abilities (thumb zone on phones),
+ *  - tab bar with progressive disclosure and a drawer for the panels,
+ *  - cinematic sequences, event cards, toasts and modal flows.
  */
 import { Big } from '../core/bignum';
 import { BLD_BY_ID } from '../content/buildings';
 import { ERAS } from '../content/eras';
 import { EVENT_BY_ID } from '../content/events';
+import { LAYERS } from '../content/prestige';
+import { PROJECTS } from '../content/projects';
 import { PRODUCIBLE, RES_BY_ID } from '../content/resources';
+import { TECH_BY_ID } from '../content/techs';
+import { buyBuilding, canAfford } from '../engine/economy';
 import { resolveEvent, EVENT_TTL } from '../engine/events';
 import { hasFeature } from '../engine/modifiers';
 import type { OfflineSummary } from '../engine/offline';
-import { isLayerUnlocked, prestigeGain } from '../engine/prestige';
+import { isLayerUnlocked } from '../engine/prestige';
 import { advanceEra, availableTechs, canAdvanceEra, eraProgress, eraRequirements, techCost } from '../engine/progression';
 import { ABILITIES, abilityReady, click, useAbility } from '../engine/sim';
-import type { AbilityId } from '../engine/state';
-import { canAfford } from '../engine/economy';
+import type { AbilityId, GameState } from '../engine/state';
 import type { Game } from '../game';
+import { advise, type Hint } from './advisor';
 import { fmt, fmtRate, fmtTime, h, resName, setText } from './dom';
+import { ico, resGlyph } from './icons';
 import { modal } from './modal';
 import type { Panel } from './panel';
 import { prefs, savePrefs } from './prefs';
+import { evolutionDef, Sequences } from './sequences';
 import { BuildPanel } from './panels/build';
 import { ResearchPanel } from './panels/research';
 import { AutomationPanel } from './panels/automation';
@@ -42,26 +53,42 @@ export interface AudioApi {
   setEra(era: number): void;
   applyVolumes(): void;
   state(): string;
+  /** cinematic swell for sequences (optional) */
+  cue?(kind: string): void;
 }
 export type SfxId = 'click' | 'pulse' | 'buy' | 'buyBig' | 'research' | 'era' | 'prestige' | 'error' | 'event' | 'toggle' | 'achievement' | 'open' | 'close' | 'discharge' | 'launch';
 
+const HINT_ICON: Record<Hint['kind'], string> = { goal: 'target', problem: 'info', build: 'build', research: 'research', prestige: 'prestige', automation: 'automation', ability: 'overdrive', project: 'expansion' };
+
+/** phone-style layout (bottom sheet) vs. side drawer */
+const sheetMQ = typeof matchMedia !== 'undefined' ? matchMedia('(max-width: 899px) and (min-height: 521px)') : null;
+export const isSheetLayout = (): boolean => sheetMQ?.matches ?? false;
+
+/** milestone snapshot for sequence triggers */
+interface Marks { era: number; keyTechs: number; projDone: Set<string>; colonies: number; prestige: Record<string, number> }
 
 export class App {
   root: HTMLElement;
   panels: Panel[] = [];
   tabs: Panel[] = [];
   current: Panel | null = null;
+  seq: Sequences;
+  hints: Hint[] = [];
   private drawer!: HTMLElement;
   private drawerBody!: HTMLElement;
   private drawerTitle!: HTMLElement;
+  private drawerIcon!: HTMLElement;
   private tabbar!: HTMLElement;
   private resStrip!: HTMLElement;
-  private chips = new Map<string, HTMLElement>();
+  private chips = new Map<string, { el: HTMLElement; v: HTMLElement; r: HTMLElement; have: Big; net: Big; cap: Big | null; t: number; last: string }>();
   private eraBadge!: HTMLElement;
-  private goalEl!: HTMLElement;
-  private layersEl!: HTMLElement;
+  private guideEl!: HTMLElement;
+  private dockEl!: HTMLElement;
+  private wsheet!: HTMLElement;
   private actionsEl!: HTMLElement;
   private toastsEl!: HTMLElement;
+  private viewTag!: HTMLElement;
+  private focusTag!: HTMLElement;
   private eventEl: HTMLElement | null = null;
   private eventId = '';
   private lastEra = 0;
@@ -69,9 +96,13 @@ export class App {
   private tabSeen = new Set<string>();
   private originClicks = 0;
   private zoomSeen = new Set<number>();
+  private marks: Marks | null = null;
+  private hintAt = 0;
+  private _world: WorldApi | null = null;
 
-  constructor(public game: Game, public world: WorldApi | null, public audio: AudioApi) {
+  constructor(public game: Game, world: WorldApi | null, public audio: AudioApi) {
     this.root = document.getElementById('ui')!;
+    this.seq = new Sequences(this);
     const more = new MorePanel(this);
     this.panels = [
       new BuildPanel(this), new ResearchPanel(this), new AutomationPanel(this), new ExpansionPanel(this), new PrestigePanel(this), more,
@@ -80,76 +111,96 @@ export class App {
     this.tabs = this.panels.slice(0, 6);
     try { for (const t of JSON.parse(localStorage.getItem('aeon.tabsSeen') ?? '[]') as string[]) this.tabSeen.add(t); } catch { /* ignore */ }
     this.build();
+    this.world = world;
     game.on((e) => {
       if (e.type === 'toast') this.toast(e.text, e.kind);
       else if (e.type === 'offline') void this.showOffline(e.summary);
-      else if (e.type === 'loaded' || e.type === 'reset') { this.lastEra = this.game.state.era; this.rebuildChips(); this.current?.invalidate(); this.audio.setEra(this.game.state.era); }
+      else if (e.type === 'loaded' || e.type === 'reset') { this.lastEra = this.game.state.era; this.marks = null; this.rebuildChips(); this.current?.invalidate(); this.audio.setEra(this.game.state.era); }
       else if (e.type === 'log') this.onLog();
     });
     this.lastEra = game.state.era;
     setInterval(() => this.update(), 200);
     this.update();
+    this.animateValues();
     document.addEventListener('pointerdown', () => this.audio.unlock(), { once: false, passive: true });
     document.addEventListener('keydown', (e) => this.onKey(e));
+    document.addEventListener('fullscreenchange', () => document.body.classList.toggle('is-fs', !!document.fullscreenElement));
+  }
+
+  get world(): WorldApi | null { return this._world; }
+  set world(w: WorldApi | null) {
+    this._world = w;
+    if (!w) return;
+    w.onFocus = (name) => this.showFocus(name);
+    w.onScene = () => this.renderWorldSheet();
   }
 
   panel<T extends Panel>(id: string): T { return this.panels.find((p) => p.id === id) as T; }
 
   buildingName(id: string): string { return BLD_BY_ID[id]?.name ?? id; }
 
-  prestigeFlash(color: string): void {
-    if (prefs.reducedMotion) return;
-    const f = h('div', { class: 'era-flash' }, h('div', null, h('p', null, 'Neubeginn'), h('h1', { style: `text-shadow:0 0 40px ${color};color:${color}` }, '✧')));
-    document.body.append(f);
-    setTimeout(() => f.remove(), 2200);
-    this.world?.pulse();
-  }
+  prestigeFlash(_color: string): void { this.world?.pulse(); }
 
   // ------------------------------------------------------------ layout
 
   private build(): void {
-    const top = h('div', { class: 'topbar' });
-    this.eraBadge = h('div', { class: 'era-badge', onclick: () => this.showEraInfo(), title: 'Zeitalter-Details' },
-      h('div', { class: 'era-ring' }, h('div', { html: '<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="3"/><circle class="arc" cx="18" cy="18" r="15.5" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-dasharray="97.4" stroke-dashoffset="97.4"/></svg>' }), h('b', { class: 'eranum' }, '1')),
+    const top = h('header', { class: 'topbar' });
+    this.eraBadge = h('button', { class: 'era-badge', onclick: () => this.showEraInfo(), title: 'Zeitalter-Details', 'aria-label': 'Zeitalter-Details' },
+      h('div', { class: 'era-ring' }, h('div', { html: '<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="2.4"/><circle class="arc" cx="18" cy="18" r="15.5" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="97.4" stroke-dashoffset="97.4"/></svg>' }), h('b', { class: 'eranum' }, '1')),
       h('div', { class: 'era-name' }, h('strong', { class: 'en' }, ''), h('small', { class: 'es' }, '')));
-    const logo = h('button', { class: 'icon-btn', title: 'Aeon', 'aria-label': 'Aeon-Symbol', onclick: () => this.originTap() }, '∞');
-    this.resStrip = h('div', { class: 'res-strip', role: 'list' });
-    const gear = h('button', { class: 'icon-btn', title: 'Einstellungen', 'aria-label': 'Einstellungen', onclick: () => this.open('settings') }, '⚙');
+    const logo = h('button', { class: 'logo', title: 'Aeon', 'aria-label': 'Aeon-Symbol', onclick: () => this.originTap(), html: '<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path d="M16 3 28 26H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.5 19.5h13" stroke="currentColor" stroke-width="1.6"/><circle cx="16" cy="15" r="2.2" fill="currentColor"/></svg>' });
+    this.resStrip = h('div', { class: 'res-strip', role: 'list', 'aria-label': 'Ressourcen' });
+    const gear = h('button', { class: 'icon-btn', title: 'Einstellungen', 'aria-label': 'Einstellungen', onclick: () => this.open('settings') }, ico('settings', 19));
     top.append(logo, this.eraBadge, this.resStrip, gear);
-    this.testFlag = h('div', { class: 'test-flag', style: 'display:none' }, 'Testprofil');
-    this.goalEl = h('div', { class: 'goal' });
-    this.layersEl = h('div', { class: 'layers' });
-    ERAS.forEach((era, i) => {
-      const b = h('button', { 'aria-label': `Welt: ${era.name}`, onclick: () => {
-        if (i + 1 === this.game.state.era) this.world?.followEra(); else this.world?.showEra(i + 1, true);
-        this.zoomSeen.add(i); if (this.zoomSeen.size >= 8) this.game.state.secrets.zoom = 1; this.audio.play('toggle');
-      } }, String(i + 1), h('span', null, era.name));
-      this.layersEl.append(b);
-    });
+    this.testFlag = h('div', { class: 'test-flag', style: 'display:none' }, 'Testprofil · Speicherstand geschützt');
+
+    // guide banner (advisor's top hint)
+    this.guideEl = h('button', { class: 'guide', onclick: () => this.showAdvisor() },
+      h('span', { class: 'gi' }), h('span', { class: 'gt' }), h('span', { class: 'bar' }, h('i')), h('span', { class: 'gn' }), ico('chevron', 14));
+
+    // world dock
+    this.dockEl = h('nav', { class: 'wdock', 'aria-label': 'Welt-Steuerung' });
+    const dockBtn = (icon: string, label: string, run: () => void, cls = '') => h('button', { class: `dbtn ${cls}`, title: label, 'aria-label': label, onclick: () => { run(); this.audio.play('toggle'); } }, ico(icon, 19));
+    this.dockEl.append(...[
+      dockBtn('world', 'Welten & Kamera', () => this.toggleWorldSheet(), 'd-world'),
+      dockBtn('focus', 'Bauwerk fokussieren', () => { this.world?.focusNext(); }, 'd-focus'),
+      dockBtn('camera', 'Nächste Kameraposition', () => this.nextPreset(), 'd-cam'),
+      dockBtn('cinema', 'Kinomodus', () => this.setCinematic(true), 'd-cine'),
+      document.fullscreenEnabled ? dockBtn('fullscreen', 'Vollbild', () => this.toggleFullscreen(), 'd-fs') : null,
+    ].filter((x): x is HTMLButtonElement => !!x));
+    this.wsheet = h('section', { class: 'wsheet', 'aria-label': 'Welten und Kamera' });
+    this.viewTag = h('button', { class: 'view-tag', style: 'display:none', onclick: () => { this.world?.followEra(); this.renderWorldSheet(); } });
+    this.focusTag = h('div', { class: 'focus-tag' });
+
+    // actions
     this.actionsEl = h('div', { class: 'actions' });
-    const pulse = h('button', { class: 'pulse', 'aria-label': 'Energieimpuls', title: 'Energieimpuls (Leertaste)' }, '⚡', h('small', { class: 'pv' }, ''));
+    const pulse = h('button', { class: 'pulse', 'aria-label': 'Energieimpuls', title: 'Energieimpuls (Leertaste)' }, h('span', { class: 'pr' }), ico('pulse', 28), h('small', { class: 'pv num' }, ''));
     pulse.addEventListener('pointerdown', (e) => this.doPulse(e.clientX, e.clientY));
     this.actionsEl.append(pulse);
     for (const id of ['overdrive', 'surge', 'timewarp'] as AbilityId[]) {
       const def = ABILITIES[id];
-      const icon = id === 'overdrive' ? '🔥' : id === 'surge' ? '💡' : '⌛';
-      const b = h('button', { class: 'ability', 'data-ab': id, title: `${def.name}: ${def.desc}`, 'aria-label': def.name, onclick: () => this.doAbility(id) }, h('div', { class: 'cd', style: 'transform:scaleY(0)' }), icon, h('small', null, ''));
+      const b = h('button', { class: 'ability', 'data-ab': id, title: `${def.name}: ${def.desc}`, 'aria-label': def.name, onclick: () => this.doAbility(id) }, h('div', { class: 'cd', style: 'transform:scaleY(0)' }), ico(id, 20), h('small', { class: 'num' }, ''));
       this.actionsEl.append(b);
     }
+
+    // tabs + drawer
     this.tabbar = h('nav', { class: 'tabbar', role: 'tablist' });
     for (const p of this.tabs) {
-      const b = h('button', { role: 'tab', 'data-tab': p.id, onclick: () => this.toggle(p.id) }, h('span', { class: 'ti' }, p.icon), h('span', null, p.title));
+      const b = h('button', { role: 'tab', 'data-tab': p.id, onclick: () => this.toggle(p.id) }, h('span', { class: 'ti' }, ico(p.icon, 21)), h('span', { class: 'tl' }, p.title));
       this.tabbar.append(b);
     }
     this.drawerTitle = h('h2');
+    this.drawerIcon = h('span', { class: 'dh-ico' });
     this.drawerBody = h('div', { class: 'drawer-body' });
     this.drawer = h('section', { class: 'drawer', 'aria-live': 'polite' },
       h('div', { class: 'drawer-grip', onclick: () => this.close() }),
-      h('div', { class: 'drawer-head' }, this.drawerTitle, h('button', { class: 'icon-btn', style: 'width:32px;height:32px;font-size:14px', 'aria-label': 'Schließen', onclick: () => this.close() }, '✕')),
+      h('div', { class: 'drawer-head' }, this.drawerIcon, this.drawerTitle, h('button', { class: 'icon-btn sm', 'aria-label': 'Schließen', onclick: () => this.close() }, ico('close', 16))),
       this.drawerBody);
     this.toastsEl = h('div', { class: 'toasts', 'aria-live': 'polite' });
-    this.root.append(top, this.testFlag, this.goalEl, this.layersEl, this.actionsEl, this.drawer, this.tabbar, this.toastsEl);
+    const cineExit = h('button', { class: 'cine-exit', onclick: () => this.setCinematic(false), 'aria-label': 'Kinomodus verlassen' }, ico('close', 16), h('span', null, 'Kinomodus verlassen'));
+    this.root.append(top, this.testFlag, this.guideEl, this.dockEl, this.wsheet, this.viewTag, this.focusTag, this.actionsEl, this.drawer, this.tabbar, this.toastsEl, cineExit);
     this.rebuildChips();
+    this.renderWorldSheet();
     // swipe down on grip to close
     let y0 = 0;
     this.drawer.addEventListener('touchstart', (e) => { y0 = e.touches[0]!.clientY; }, { passive: true });
@@ -157,6 +208,7 @@ export class App {
       const dy = e.changedTouches[0]!.clientY - y0;
       if (dy > 90 && this.drawerBody.scrollTop <= 0) this.close();
     }, { passive: true });
+    sheetMQ?.addEventListener('change', () => this.placeActions());
   }
 
   private rebuildChips(): void {
@@ -164,19 +216,111 @@ export class App {
     this.chips.clear();
   }
 
-  private ensureChip(id: string): HTMLElement {
+  private ensureChip(id: string) {
     let c = this.chips.get(id);
     if (!c) {
       const r = RES_BY_ID[id]!;
-      c = h('div', { class: 'res-chip', role: 'listitem', title: `${r.name} – ${r.desc}`, onclick: () => this.showResource(id) },
-        h('span', { class: 'ic', style: `color:${r.color}` }, r.icon), h('div', null, h('span', { class: 'v num' }, '0'), h('span', { class: 'r num' }, '')));
+      const v = h('span', { class: 'v num' }, '0');
+      const rr = h('span', { class: 'r num' }, '');
+      const el = h('button', { class: `res-chip${r.meta ? ' meta' : ''}`, role: 'listitem', title: `${r.name} – ${r.desc}`, 'aria-label': r.name, onclick: () => this.showResource(id) },
+        h('span', { class: 'ic', style: `color:${r.color}` }, resGlyph(id, 16)), h('span', { class: 'nm' }, r.name), h('span', { class: 'vals' }, v, rr));
+      c = { el, v, r: rr, have: Big.ZERO, net: Big.ZERO, cap: null, t: 0, last: '' };
       this.chips.set(id, c);
-      // keep natural order
       const order = PRODUCIBLE.map((x) => x.id).concat(['echoes', 'sparks', 'cores', 'shards', 'ip']);
       const after = [...this.chips.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-      this.resStrip.replaceChildren(...after.map((k) => this.chips.get(k)!));
+      this.resStrip.replaceChildren(...after.map((k) => this.chips.get(k)!.el));
     }
     return c;
+  }
+
+  /** smooth counters between the 5 Hz UI ticks: have + net·dt, clamped to capacity */
+  private animateValues(): void {
+    let lastFrame = 0;
+    const step = (t: number) => {
+      requestAnimationFrame(step);
+      if (t - lastFrame < 66 || document.hidden || prefs.reducedMotion || prefs.powerSave) return;
+      lastFrame = t;
+      const now = performance.now();
+      for (const c of this.chips.values()) {
+        if (c.el.style.display === 'none' || c.net.isZero()) continue;
+        const dt = Math.min(0.4, (now - c.t) / 1000);
+        let v = c.have.add(c.net.mul(dt));
+        if (v.isNeg()) v = Big.ZERO;
+        if (c.cap && v.gt(c.cap)) v = c.cap;
+        const txt = fmt(v);
+        if (txt !== c.last) { c.v.textContent = txt; c.last = txt; }
+      }
+    };
+    requestAnimationFrame(step);
+  }
+
+  // ------------------------------------------------------------ world dock
+
+  toggleWorldSheet(force?: boolean): void {
+    const open = force ?? !this.wsheet.classList.contains('open');
+    if (open) { this.renderWorldSheet(); if (isSheetLayout()) this.close(); }
+    this.wsheet.classList.toggle('open', open);
+    this.dockEl.querySelector('.d-world')?.classList.toggle('on', open);
+  }
+
+  renderWorldSheet(): void {
+    const s = this.game.state;
+    const w = this.world;
+    const view = w?.view ?? s.era;
+    const eras = h('div', { class: 'ws-eras' });
+    ERAS.forEach((e, i) => {
+      const n = i + 1;
+      const locked = s.stats.maxEra < n;
+      eras.append(h('button', { class: `ws-era${view === n ? ' on' : ''}${n === s.era ? ' cur' : ''}`, disabled: locked, style: `--c:${e.palette.accent}`, 'aria-label': `Welt ${n}: ${e.name}`, onclick: () => {
+        if (n === this.game.state.era) w?.followEra(); else w?.showEra(n, true);
+        this.zoomSeen.add(i); if (this.zoomSeen.size >= 8) this.game.state.secrets.zoom = 1;
+        this.audio.play('toggle');
+        setTimeout(() => this.renderWorldSheet(), 50);
+      } }, h('b', { class: 'num' }, String(n).padStart(2, '0')), h('span', null, locked ? '—' : e.name)));
+    });
+    const presets = h('div', { class: 'ws-presets' }, ...(w?.presetNames() ?? []).map((name, i) => h('button', { class: 'chip', onclick: () => { w?.flyPreset(i); this.audio.play('toggle'); } }, name || `Ansicht ${i + 1}`)));
+    this.wsheet.replaceChildren(...([
+      h('div', { class: 'ws-head' }, h('h3', null, 'Welten'), h('span', { class: 'muted small' }, w ? w.sceneTitle() : '3D-Darstellung nicht verfügbar'), h('span', { class: 'spacer' }), h('button', { class: 'icon-btn sm', 'aria-label': 'Schließen', onclick: () => this.toggleWorldSheet(false) }, ico('close', 16))),
+      eras,
+      w ? h('div', { class: 'ws-sub' }, 'Kamera') : null,
+      w ? presets : null,
+      w ? h('div', { class: 'ws-actions' },
+        h('button', { class: 'btn sm', onclick: () => { w.followEra(); this.renderWorldSheet(); } }, ico('follow', 15), ' Aktuelle Ära folgen'),
+        h('button', { class: 'btn sm', onclick: () => { this.toggleWorldSheet(false); this.setCinematic(true); } }, ico('cinema', 15), ' Kinomodus'),
+        document.fullscreenEnabled ? h('button', { class: 'btn sm', onclick: () => this.toggleFullscreen() }, ico('fullscreen', 15), ' Vollbild') : null) : null,
+      h('p', { class: 'tiny muted' }, 'Ziehen dreht, zwei Finger / Mausrad zoomen, Tippen auf ein Bauwerk fokussiert es.'),
+    ] as (HTMLElement | null)[]).filter((x): x is HTMLElement => !!x));
+  }
+
+  private nextPreset(): void {
+    const w = this.world;
+    if (!w) return;
+    const n = w.presetNames().length;
+    if (!n) return;
+    this.presetIdx = (this.presetIdx + 1) % n;
+    w.flyPreset(this.presetIdx);
+    this.showFocus(w.presetNames()[this.presetIdx] || `Ansicht ${this.presetIdx + 1}`);
+  }
+  private presetIdx = 0;
+
+  private focusTimer = 0;
+  private showFocus(name: string): void {
+    if (!name) return;
+    setText(this.focusTag, name);
+    this.focusTag.classList.add('on');
+    clearTimeout(this.focusTimer);
+    this.focusTimer = window.setTimeout(() => this.focusTag.classList.remove('on'), 2600);
+  }
+
+  setCinematic(on: boolean): void {
+    document.body.classList.toggle('cinematic', on);
+    this.world?.setCinematic(on);
+    if (on) { this.close(); this.toggleWorldSheet(false); }
+  }
+
+  toggleFullscreen(): void {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => undefined);
   }
 
   // ------------------------------------------------------------ drawer
@@ -189,27 +333,37 @@ export class App {
       this.drawerBody.replaceChildren(p.el);
       p.onShow();
     }
-    setText(this.drawerTitle, `${p.icon}  ${p.title}`);
+    setText(this.drawerTitle, p.title);
+    this.drawerIcon.replaceChildren(ico(p.icon, 18));
     this.drawer.classList.add('open');
+    document.body.classList.add('drawer-open');
     this.drawer.classList.toggle('wide', p.wide);
     this.drawer.classList.toggle('tall', p.tall);
     this.tabSeen.add(p.id);
     try { localStorage.setItem('aeon.tabsSeen', JSON.stringify([...this.tabSeen])); } catch { /* ignore */ }
-    this.tabbar.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.getAttribute('data-tab') === id || (id !== p.id)));
     this.markTabs();
     p.refresh();
     this.audio.play('open');
-    this.actionsEl.style.bottom = window.innerWidth < 900 ? `calc(58vh + var(--tabbar-h) + var(--safe-bottom) + 12px)` : '';
-    if (p.tall && window.innerWidth < 900) this.actionsEl.style.display = 'none';
+    if (isSheetLayout()) this.toggleWorldSheet(false);
+    this.placeActions();
   }
 
   close(): void {
+    if (!this.drawer.classList.contains('open')) return;
     this.drawer.classList.remove('open');
+    document.body.classList.remove('drawer-open');
     this.current = null;
     this.markTabs();
     this.audio.play('close');
-    this.actionsEl.style.bottom = '';
-    this.actionsEl.style.display = '';
+    this.placeActions();
+  }
+
+  /** on phones the action cluster rides on top of the open sheet (or hides for tall panels) */
+  private placeActions(): void {
+    const open = this.drawer.classList.contains('open');
+    const sheet = isSheetLayout();
+    this.actionsEl.style.bottom = open && sheet ? 'calc(58vh + var(--tabbar-h) + var(--safe-bottom) + 12px)' : '';
+    this.actionsEl.style.display = open && sheet && this.current?.tall ? 'none' : '';
   }
 
   toggle(id: string): void {
@@ -223,6 +377,7 @@ export class App {
       const t = b.getAttribute('data-tab')!;
       const on = !!this.current && (this.current.id === t || (t === 'more' && moreIds.includes(this.current.id)));
       b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
     });
   }
 
@@ -233,8 +388,9 @@ export class App {
     const rates = this.game.rates;
     // era badge
     const era = ERAS[s.era - 1]!;
-    document.documentElement.style.setProperty('--accent', era.palette.accent);
-    document.documentElement.style.setProperty('--glow', era.palette.glow);
+    const de = document.documentElement.style;
+    de.setProperty('--accent', era.palette.accent);
+    de.setProperty('--glow', era.palette.glow);
     setText(this.eraBadge.querySelector('.eranum')!, String(s.era));
     setText(this.eraBadge.querySelector('.en')!, era.name);
     setText(this.eraBadge.querySelector('.es')!, era.subtitle);
@@ -242,34 +398,40 @@ export class App {
     (this.eraBadge.querySelector('.arc') as SVGCircleElement).setAttribute('stroke-dashoffset', String(97.4 * (1 - prog)));
     this.testFlag.style.display = s.meta.isTest ? '' : 'none';
     // resources: show unlocked ones with any amount or rate
+    const now = performance.now();
     for (const r of PRODUCIBLE) {
       const have = s.res[r.id] ?? Big.ZERO;
       const net = rates.net[r.id] ?? Big.ZERO;
       const show = r.era <= s.era && (!have.isZero() || !net.isZero() || r.id === 'energy');
-      if (!show) { const c = this.chips.get(r.id); if (c) c.style.display = 'none'; continue; }
+      if (!show) { const c = this.chips.get(r.id); if (c) c.el.style.display = 'none'; continue; }
       const c = this.ensureChip(r.id);
-      c.style.display = '';
-      setText(c.querySelector('.v')!, fmt(have));
-      const rr = c.querySelector('.r')!;
-      setText(rr, net.isZero() ? '' : fmtRate(net));
-      rr.classList.toggle('neg', net.isNeg());
-      const cap = rates.caps[r.id];
-      c.classList.toggle('capped', !!cap && have.gte(cap.mul(0.999)));
-      c.classList.toggle('short', rates.bottlenecks.includes(r.id));
+      c.el.style.display = '';
+      c.have = have; c.net = net; c.t = now; c.cap = rates.caps[r.id] ?? null;
+      c.last = fmt(have);
+      c.v.textContent = c.last;
+      setText(c.r, net.isZero() ? '' : fmtRate(net));
+      c.r.classList.toggle('neg', net.isNeg());
+      c.el.classList.toggle('capped', !!c.cap && have.gte(c.cap.mul(0.999)));
+      c.el.classList.toggle('short', rates.bottlenecks.includes(r.id));
     }
     for (const l of ['echoes', 'sparks', 'cores', 'shards', 'ip']) {
       const v = s.res[l] ?? Big.ZERO;
-      if (v.isZero()) { const c = this.chips.get(l); if (c) c.style.display = 'none'; continue; }
+      if (v.isZero()) { const c = this.chips.get(l); if (c) c.el.style.display = 'none'; continue; }
       const c = this.ensureChip(l);
-      c.style.display = '';
-      setText(c.querySelector('.v')!, fmt(v));
+      c.el.style.display = '';
+      c.have = v; c.net = Big.ZERO;
+      setText(c.v, fmt(v));
     }
-    this.updateGoal();
-    // layers
-    this.layersEl.querySelectorAll('button').forEach((b, i) => {
-      (b as HTMLButtonElement).disabled = s.stats.maxEra < i + 1;
-      b.classList.toggle('on', this.world?.view === i + 1);
-    });
+    // advisor: recompute ~1 Hz (cheap, but no need for 5 Hz)
+    if (now - this.hintAt > 1000) { this.hintAt = now; this.hints = advise(s, rates); }
+    this.updateGuide();
+    // world view tag (manual view of another era)
+    const w = this.world;
+    if (w) {
+      const manualOther = w.manual && w.view !== s.era;
+      this.viewTag.style.display = manualOther ? '' : 'none';
+      if (manualOther) setText(this.viewTag, `Ansicht: ${ERAS[w.view - 1]?.name ?? ''} · zurück zu ${era.name}`);
+    }
     // abilities
     this.actionsEl.querySelectorAll<HTMLElement>('.ability').forEach((b) => {
       const id = b.getAttribute('data-ab') as AbilityId;
@@ -281,6 +443,7 @@ export class App {
       (b.querySelector('.cd') as HTMLElement).style.transform = `scaleY(${a.cd > 0 ? a.cd / def.cd : 0})`;
       setText(b.querySelector('small')!, a.active > 0 ? `${Math.ceil(a.active)}s` : a.cd > 0 ? `${Math.ceil(a.cd)}s` : '');
       b.classList.toggle('active', a.active > 0);
+      b.classList.toggle('ready', abilityReady(s, id));
       (b as HTMLButtonElement).disabled = !abilityReady(s, id);
     });
     // tabs visibility + badges
@@ -294,7 +457,6 @@ export class App {
       if (!showDot && dot) dot.remove();
       b.classList.toggle('new', vis && !this.tabSeen.has(p.id));
     });
-    // event card
     this.updateEvent();
     // era change
     if (s.era !== this.lastEra) {
@@ -302,53 +464,91 @@ export class App {
       this.lastEra = s.era;
       this.audio.setEra(s.era);
       if (up) this.eraFlash(s.era);
+      if (this.wsheet.classList.contains('open')) this.renderWorldSheet();
     }
+    this.checkMilestones(s);
     if (this.current && this.drawer.classList.contains('open')) this.current.refresh();
   }
 
-  private updateGoal(): void {
+  private updateGuide(): void {
     const s = this.game.state;
-    const g = this.goalEl;
-    if (canAdvanceEra(s) && !(s.auto.autoEra && hasFeature(s, 'autoEra'))) {
-      const next = ERAS[s.era]!;
-      if (g.dataset.k !== 'adv') {
-        g.dataset.k = 'adv';
-        g.replaceChildren(h('span', null, `Bereit für das nächste Zeitalter: `), h('b', null, next.name), h('button', { onclick: () => { if (advanceEra(this.game.state)) { this.audio.play('era'); } } }, 'Evolution'));
-      }
+    const g = this.guideEl;
+    const off = !prefs.advisor;
+    // with the advisor off, only the era goal / evolution is shown
+    const top = (off ? this.hints.filter((x) => x.kind === 'goal') : this.hints)[0];
+    const req = eraRequirements(s);
+    let frac = eraProgress(s);
+    if (!req) frac = Math.min(1, Math.max(0, (s.res.existence ?? Big.ZERO).add(1).log10() / 18));
+    const text = top ? top.title : req ? '' : isLayerUnlocked(s, 'infinity') ? 'Die Unendlichkeit liegt in Reichweite.' : 'Erreiche die Omega-Schwelle der Existenzenergie (1e18).';
+    const key = top?.kind ?? 'none';
+    if (g.dataset.k !== key) {
+      g.dataset.k = key;
+      g.className = `guide k-${key}${top?.id === 'advance' ? ' ready' : ''}`;
+      g.querySelector('.gi')!.replaceChildren(top?.res ? resGlyph(top.res, 15, RES_BY_ID[top.res]?.color) : ico(top ? HINT_ICON[top.kind] : 'target', 15));
+    }
+    g.classList.toggle('ready', top?.id === 'advance');
+    setText(g.querySelector('.gt')!, text);
+    const extra = off ? 0 : this.hints.length - 1;
+    setText(g.querySelector('.gn')!, extra > 0 ? `+${extra}` : '');
+    (g.querySelector('.bar i') as HTMLElement).style.width = `${(frac * 100).toFixed(1)}%`;
+  }
+
+  /** advisor sheet: all current hints with a reason and a direct action */
+  showAdvisor(): void {
+    const s = this.game.state;
+    const hints = advise(s, this.game.rates);
+    let close: (v: string) => void = () => undefined;
+    const list = h('div', { class: 'advice' }, ...hints.map((x) => h('div', { class: `hint k-${x.kind}` },
+      h('span', { class: 'hi' }, x.res ? resGlyph(x.res, 18, RES_BY_ID[x.res]?.color) : ico(HINT_ICON[x.kind], 18)),
+      h('div', { class: 'hb' }, h('b', null, x.title), h('p', null, x.why)),
+      x.action ? h('button', { class: `btn sm ${x.id === 'advance' ? 'gold' : ''}`, onclick: () => { close(''); this.runHint(x); } }, x.action.label) : null)));
+    const body: Node[] = [h('p', { class: 'lead' }, 'Abgeleitet aus deiner aktuellen Produktion, deinen Engpässen und Zielen – aktualisiert sich laufend.'), list];
+    void modal('Berater', body, [{ label: 'Schließen', cls: 'primary', value: '' }], { ref: (c) => { close = c; } });
+  }
+
+  runHint(x: Hint): void {
+    const a = x.action;
+    if (!a) return;
+    const s = this.game.state;
+    if (a.run === 'advance') { if (advanceEra(s)) this.audio.play('era'); return; }
+    if (a.run.startsWith('ability:')) { this.doAbility(a.run.slice(8) as AbilityId); return; }
+    if (a.run.startsWith('buy:')) {
+      const id = a.run.slice(4);
+      const n = buyBuilding(s, id, 1);
+      if (n > 0) { this.audio.play('buy'); this.toast(`${this.buildingName(id)} gebaut`, 'good'); }
+      else { this.open('build'); }
       return;
     }
-    const req = eraRequirements(s);
-    let text = '';
-    let frac = eraProgress(s);
-    if (req) {
-      // the weakest requirement is the next goal
-      let worst = '';
-      let wf = 2;
-      for (const [r, a] of Object.entries(req)) {
-        const have = s.res[r] ?? Big.ZERO;
-        const f = have.gte(a) ? 1 : Math.max(0, have.add(1).log10() / Math.max(1e-9, a.add(1).log10()));
-        if (f < wf) { wf = f; worst = r; }
-      }
-      const a = req[worst]!;
-      const rate = this.game.rates.net[worst] ?? Big.ZERO;
-      const eta = rate.gt(0) ? a.sub(s.res[worst] ?? Big.ZERO).div(rate).toNumber() : Infinity;
-      text = `Ziel ${ERAS[s.era]!.name}: ${resName(worst)} ${fmt(s.res[worst] ?? Big.ZERO)} / ${fmt(a)}${Number.isFinite(eta) && eta > 0 ? ` · ~${fmtTime(eta)}` : ''}`;
-    } else {
-      text = isLayerUnlocked(s, 'infinity') ? 'Die Unendlichkeit liegt in Reichweite.' : 'Erreiche die Omega-Schwelle der Existenzenergie (1e18).';
-      frac = Math.min(1, Math.max(0, (s.res.existence ?? Big.ZERO).add(1).log10() / 30));
+    this.open(a.run);
+  }
+
+  /** detect milestones and start the matching cinematic sequence */
+  private checkMilestones(s: GameState): void {
+    const keyTechs = Object.keys(s.techs).filter((t) => TECH_BY_ID[t]?.kind === 'key');
+    const projDone = new Set(PROJECTS.filter((p) => (s.projects[p.id]?.stage ?? 0) >= p.stages).map((p) => p.id));
+    const colonies = s.exp.colonized.length;
+    const prestige: Record<string, number> = {};
+    for (const l of LAYERS) prestige[l.id] = s.prestige[l.id].count;
+    const m = this.marks;
+    this.marks = { era: s.era, keyTechs: keyTechs.length, projDone, colonies, prestige };
+    if (!m) return;
+    if (keyTechs.length > m.keyTechs) {
+      const t = TECH_BY_ID[keyTechs[keyTechs.length - 1]!]!;
+      this.seq.play({ kind: 'breakthrough', kicker: 'Forschungsdurchbruch', title: t.name, subtitle: t.desc });
     }
-    // prestige hint
-    const pr = prestigeGain(s, 'rebirth');
-    if (s.era >= 3 && pr.gte(1) && (s.res.echoes ?? Big.ZERO).lt(pr.mul(0.5)) && this.game.rates.bottlenecks.length === 0 && eraProgress(s) < 0.6 && s.time.run > 1800) {
-      text += ` · Tipp: Rebirth bringt ${fmt(pr)} Echos`;
+    for (const id of projDone) if (!m.projDone.has(id)) {
+      const p = PROJECTS.find((x) => x.id === id)!;
+      this.seq.play({ kind: 'project', kicker: 'Megaprojekt vollendet', title: p.name, subtitle: p.reward });
     }
-    if (g.dataset.k !== 'goal') {
-      g.dataset.k = 'goal';
-      g.replaceChildren(h('span', { class: 'gt' }), h('div', { class: 'bar' }, h('i')));
-      g.onclick = () => this.showEraInfo();
+    if (colonies > m.colonies && m.colonies === 0) this.seq.play({ kind: 'colony', kicker: 'Erste Kolonie', title: 'Eine neue Welt', subtitle: 'Deine Zivilisation lebt nun auf mehr als einem Planeten.' });
+    for (const l of LAYERS) {
+      const c = prestige[l.id]!;
+      if (c <= (m.prestige[l.id] ?? 0)) continue;
+      const first = c === 1;
+      if (l.id === 'infinity' && first) this.seq.play({ kind: 'infinity', kicker: 'Jenseits von allem', title: 'Infinity', subtitle: 'Das Universum hat seine Grenze überschritten. Alles beginnt neu – größer.' }, true);
+      else if (l.id === 'reality') this.seq.play({ kind: 'reality', kicker: first ? 'Erster Reality Reset' : 'Reality Reset', title: 'Neue Wirklichkeit', subtitle: 'Die Naturgesetze wurden neu geschrieben.' }, first);
+      else this.seq.play({ kind: 'prestige', kicker: first ? `Erstes ${l.name}` : l.name, title: l.name, subtitle: `${RES_BY_ID[l.currency]?.name ?? ''} gewonnen – der nächste Durchlauf wird schneller.`, items: first ? [{ res: l.currency, text: `Neue Währung: ${RES_BY_ID[l.currency]?.name ?? ''}` }, { icon: 'prestige', text: 'Dauerhafte Verbesserungen freigeschaltet' }] : undefined }, first);
     }
-    setText(g.querySelector('.gt')!, text);
-    (g.querySelector('.bar i') as HTMLElement).style.width = `${(frac * 100).toFixed(1)}%`;
   }
 
   private updateEvent(): void {
@@ -365,11 +565,11 @@ export class App {
       this.eventId = act.id + s.stats.eventsSeen;
       this.audio.play('event');
       this.eventEl = h('div', { class: 'event-card', role: 'alertdialog', 'aria-label': def.name },
-        h('h3', null, '✧', def.name), h('p', null, def.text),
+        h('div', { class: 'ek' }, 'Ereignis'), h('h3', null, def.name), h('p', null, def.text),
         ...def.choices.map((c, i) => h('button', { class: `btn choice ${i === 0 ? '' : 'primary'}`, onclick: () => {
           const res = resolveEvent(this.game.state, i);
           this.audio.play(res?.won === false ? 'error' : 'research');
-          if (res) this.toast(`${def.name}: ${c.label}${res.won === null ? '' : res.won ? ' – Erfolg!' : ' – Fehlschlag'}`, res.won === false ? 'warn' : 'good');
+          if (res) this.toast(`${def.name}: ${c.label}${res.won === null ? '' : res.won ? ' – Erfolg' : ' – Fehlschlag'}`, res.won === false ? 'warn' : 'good');
           this.updateEvent();
         } }, c.label, h('small', null, c.hint))),
         h('div', { class: 'ttl' }, h('i')));
@@ -385,8 +585,10 @@ export class App {
     const v = click(this.game.state);
     this.audio.play('pulse');
     this.world?.pulse();
+    const btn = this.actionsEl.querySelector('.pulse') as HTMLElement;
+    btn.classList.remove('hit'); void btn.offsetWidth; btn.classList.add('hit');
     if (prefs.floaters && !prefs.reducedMotion && x !== undefined && y !== undefined && !v.isZero()) {
-      const f = h('div', { class: 'floaty', style: `left:${x - 20 + Math.random() * 30}px;top:${y - 40}px` }, `+${fmt(v)} ⚡`);
+      const f = h('div', { class: 'floaty num', style: `left:${x - 20 + Math.random() * 30}px;top:${y - 40}px` }, `+${fmt(v)}`);
       document.body.append(f);
       setTimeout(() => f.remove(), 900);
     }
@@ -404,11 +606,16 @@ export class App {
   private onKey(e: KeyboardEvent): void {
     const t = e.target as HTMLElement;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+    if (this.seq.running) return;
     if (e.code === 'Space') { e.preventDefault(); this.doPulse(); }
-    else if (e.key === 'Escape') this.close();
+    else if (e.key === 'Escape') { if (document.body.classList.contains('cinematic')) this.setCinematic(false); else if (this.wsheet.classList.contains('open')) this.toggleWorldSheet(false); else this.close(); }
     else if (/^[1-6]$/.test(e.key)) { const p = this.tabs[Number(e.key) - 1]; if (p && p.visible()) this.toggle(p.id); }
     else if (e.key === 'b') this.open('build');
     else if (e.key === 'r') this.open('research');
+    else if (e.key === 'c') this.setCinematic(!document.body.classList.contains('cinematic'));
+    else if (e.key === 'f') this.world?.focusNext();
+    else if (e.key === 'w') this.toggleWorldSheet();
+    else if (e.key === 'a') this.showAdvisor();
   }
 
   private originTap(): void {
@@ -424,36 +631,39 @@ export class App {
 
   toast(text: string, kind: 'info' | 'good' | 'warn' | 'bad' = 'info'): void {
     // bundle bursts of achievements into one toast
-    if (/^Errungenschaft/.test(text)) {
+    const isAch = /^Errungenschaft/.test(text);
+    if (isAch) {
       const now = performance.now();
       if (this.achToast && now - this.achToast.at < 3000 && this.achToast.el.isConnected) {
         this.achToast.n++;
-        this.achToast.el.textContent = `🏆 ${this.achToast.n} Errungenschaften freigeschaltet`;
+        setText(this.achToast.el.querySelector('span')!, `${this.achToast.n} Errungenschaften freigeschaltet`);
         return;
       }
     }
-    const t = h('div', { class: `toast ${kind}` }, text);
-    if (/^Errungenschaft/.test(text)) this.achToast = { el: t, n: 1, at: performance.now() };
+    const t = h('div', { class: `toast ${kind}` }, ico(isAch ? 'achievements' : kind === 'bad' || kind === 'warn' ? 'info' : kind === 'good' ? 'check' : 'info', 15), h('span', null, text));
+    if (isAch) this.achToast = { el: t, n: 1, at: performance.now() };
     this.toastsEl.append(t);
-    while (this.toastsEl.children.length > 4) this.toastsEl.firstElementChild!.remove();
+    while (this.toastsEl.children.length > 3) this.toastsEl.firstElementChild!.remove();
     setTimeout(() => t.remove(), 4100);
-    if (kind === 'good' && /Errungenschaft/.test(text)) this.audio.play('achievement');
+    if (kind === 'good' && isAch) this.audio.play('achievement');
   }
 
   private onLog(): void {
     const last = this.game.state.log.at(-1);
     if (!last) return;
     if (last.kind === 'research') this.audio.play('research');
-    if (last.kind === 'prestige') this.audio.play('prestige');
   }
 
   private eraFlash(era: number): void {
-    const e = ERAS[era - 1]!;
-    this.audio.play('era');
-    const el = h('div', { class: 'era-flash' }, h('div', null, h('p', null, `Zeitalter ${era}`), h('h1', null, e.name.toUpperCase()), h('p', null, e.subtitle)));
-    document.body.append(el);
-    setTimeout(() => el.remove(), 4100);
-    if (this.world && !this.world.manual) void this.world.playEvolution(era);
+    if (!this.seq.play(evolutionDef(era))) {
+      // sequences off: short flash + camera transition
+      const e = ERAS[era - 1]!;
+      this.audio.play('era');
+      const el = h('div', { class: 'era-flash' }, h('div', null, h('p', null, `Zeitalter ${era}`), h('h1', null, e.name.toUpperCase()), h('p', null, e.subtitle)));
+      document.body.append(el);
+      setTimeout(() => el.remove(), 4100);
+      if (this.world && !this.world.manual) this.world.showEra(era, false);
+    }
   }
 
   showEraInfo(): void {
@@ -468,7 +678,8 @@ export class App {
         const ok = have.gte(a);
         const rate = this.game.rates.net[r] ?? Big.ZERO;
         const eta = !ok && rate.gt(0) ? ` · ~${fmtTime(a.sub(have).div(rate).toNumber())}` : '';
-        body.push(h('div', { class: 'row', style: 'margin:4px 0' }, h('span', { class: ok ? 'good' : '' }, ok ? '✓' : '○'), h('span', null, resName(r)), h('span', { class: 'spacer' }), h('span', { class: 'num small' }, `${fmt(have)} / ${fmt(a)}${eta}`)));
+        const frac = ok ? 1 : Math.max(0, have.add(1).log10() / Math.max(1e-9, a.add(1).log10()));
+        body.push(h('div', { class: `req${ok ? ' ok' : ''}` }, h('span', { class: 'ic', style: `color:${RES_BY_ID[r]?.color}` }, resGlyph(r, 16)), h('span', null, resName(r)), h('span', { class: 'spacer' }), h('span', { class: 'num small' }, `${fmt(have)} / ${fmt(a)}${eta}`), h('div', { class: 'progress' }, h('i', { style: `width:${(frac * 100).toFixed(1)}%` }))));
       }
       body.push(h('p', { class: 'muted small' }, 'Der Zeitalterwechsel verbraucht keine Ressourcen – er ist ein Meilenstein.'));
     }
@@ -492,8 +703,14 @@ export class App {
       h('span', null, 'Kapazität'), h('span', null, rates.caps[id] ? fmt(rates.caps[id]!) : 'unbegrenzt'),
       h('span', null, 'Insgesamt erzeugt'), h('span', null, fmt(s.allTotal[id] ?? Big.ZERO)));
     body.push(kv);
+    // who produces / consumes it (live, from the per-building log)
+    const prodBy = Object.entries(rates.bOut).filter(([, o]) => o[id]?.gt(0)).sort((a, b) => b[1][id]!.cmp(a[1][id]!)).slice(0, 5);
+    if (prodBy.length) {
+      body.push(h('div', { class: 'section-title' }, 'Größte Erzeuger'));
+      body.push(h('div', { class: 'kv' }, ...prodBy.flatMap(([b, o]) => [h('span', null, `${this.buildingName(b)} ×${s.buildings[b] ?? 0}`), h('span', null, `${fmt(o[id]!)}/s`)])));
+    }
     if (rates.bottlenecks.includes(id)) body.push(h('p', { class: 'bad small' }, 'Engpass: Verbraucher dieser Ressource laufen gedrosselt. Baue mehr Produzenten oder Speicher.'));
-    void modal(`${r.icon} ${r.name}`, body);
+    void modal(r.name, [h('div', { class: 'res-hero', style: `color:${r.color}` }, resGlyph(id, 34)), ...body]);
   }
 
   private async showOffline(sum: OfflineSummary): Promise<void> {
@@ -501,13 +718,13 @@ export class App {
     const gained = Object.entries(sum.gained).filter(([, v]) => v.gt(0)).sort((a, b) => (RES_BY_ID[a[0]]?.era ?? 0) - (RES_BY_ID[b[0]]?.era ?? 0));
     if (gained.length) {
       body.push(h('div', { class: 'section-title' }, 'Produziert'));
-      body.push(h('div', { class: 'kv' }, ...gained.flatMap(([k, v]) => [h('span', null, `${RES_BY_ID[k]?.icon ?? ''} ${resName(k)}`), h('span', { class: 'good' }, `+${fmt(v)}`)])));
+      body.push(h('div', { class: 'kv' }, ...gained.flatMap(([k, v]) => [h('span', { class: 'row' }, h('span', { style: `color:${RES_BY_ID[k]?.color}` }, resGlyph(k, 14)), resName(k)), h('span', { class: 'good' }, `+${fmt(v)}`)])));
     }
     const boughtN = Object.values(sum.bought).reduce((a, b) => a + b, 0);
     const lines: string[] = [];
     if (boughtN) lines.push(`${boughtN} Gebäude automatisch gekauft`);
     if (sum.researched.length) lines.push(`${sum.researched.length} Technologien erforscht`);
-    if (sum.expeditions.length) lines.push(`${sum.expeditions.length} Expeditionen abgeschlossen${sum.expeditions.some((e) => e.colony) ? ' (neue Kolonien!)' : ''}`);
+    if (sum.expeditions.length) lines.push(`${sum.expeditions.length} Expeditionen abgeschlossen${sum.expeditions.some((e) => e.colony) ? ' (neue Kolonien)' : ''}`);
     if (sum.events.length) lines.push(`${sum.events.length} Ereignisse automatisch entschieden`);
     if (sum.achievements.length) lines.push(`${sum.achievements.length} Errungenschaften freigeschaltet`);
     if (sum.prestiged.length) lines.push(`Automatische Prestiges: ${sum.prestiged.join(', ')}`);

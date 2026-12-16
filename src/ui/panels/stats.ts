@@ -5,7 +5,8 @@ import { PRODUCIBLE } from '../../content/resources';
 import { TECHS } from '../../content/techs';
 import { totalBuildings } from '../../engine/economy';
 import { getMods } from '../../engine/modifiers';
-import { fmt, fmtRate, fmtTime, h, resIcon, resName, seg, setText } from '../dom';
+import { fmt, fmtRate, fmtTime, h, resName, seg, setText } from '../dom';
+import { resGlyph } from '../icons';
 import { Panel } from '../panel';
 
 type Tab = 'overview' | 'resources' | 'multipliers' | 'eras';
@@ -13,7 +14,7 @@ type Tab = 'overview' | 'resources' | 'multipliers' | 'eras';
 export class StatsPanel extends Panel {
   id = 'stats';
   title = 'Statistik';
-  icon = '📊';
+  icon = 'stats';
   override wide = true;
   private tab: Tab = 'overview';
 
@@ -72,7 +73,7 @@ export class StatsPanel extends Panel {
     for (const r of PRODUCIBLE) {
       if (r.era > s.era) continue;
       const cells = [h('td'), h('td'), h('td'), h('td'), h('td'), h('td')];
-      tbl.append(h('tr', null, h('td', null, `${resIcon(r.id)} ${resName(r.id)}`), ...cells));
+      tbl.append(h('tr', null, h('td', { class: 'rn' }, h('span', { style: `color:${r.color}` }, resGlyph(r.id, 13)), resName(r.id)), ...cells));
       this.bind(() => {
         const st = this.s, R = this.game.rates;
         setText(cells[0]!, fmt(st.res[r.id] ?? Big.ZERO));

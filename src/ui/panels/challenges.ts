@@ -9,7 +9,7 @@ import { Panel } from '../panel';
 export class ChallengesPanel extends Panel {
   id = 'challenges';
   title = 'Herausforderungen';
-  icon = '⚔';
+  icon = 'challenges';
   override wide = true;
 
   override visible(): boolean { return hasFeature(this.s, 'challenges'); }
@@ -24,7 +24,7 @@ export class ChallengesPanel extends Panel {
     const total = CHALLENGE_BASES.length * CHALLENGE_GOALS.length;
     this.el.append(h('p', { class: 'small muted' }, `Herausforderungen starten einen Rebirth unter besonderen Regeln (ohne Echo-Gewinn). Erreiche das Zielzeitalter, um eine dauerhafte Belohnung zu erhalten. Abgeschlossen: ${challengeTiersDone(s)} / ${total} Stufen.`));
     if (!hasFeature(s, 'challenges')) {
-      this.el.append(h('p', { class: 'warn' }, '🔒 Herausforderungen werden durch die Echo-Verbesserung „Prüfungen“ freigeschaltet.'));
+      this.el.append(h('p', { class: 'warn' }, 'Gesperrt: Herausforderungen werden durch die Echo-Verbesserung „Prüfungen“ freigeschaltet.'));
       return;
     }
     if (s.challenge.active) {
@@ -52,7 +52,7 @@ export class ChallengesPanel extends Panel {
             if (!(await confirmModal(`${c.name} (Stufe ${tier + 1}) starten?`, [h('p', null, challengeDesc(c, tier)), h('p', { class: 'small' }, `Ziel: Zeitalter ${goal}. Dein aktueller Durchlauf wird wie bei einem Rebirth zurückgesetzt – ohne Echo-Gewinn.`), h('p', { class: 'tiny muted' }, 'Ein Wiederherstellungspunkt wird angelegt.')], 'Starten', true))) return;
             await this.game.backup(`Vor Herausforderung ${c.name}`);
             if (enterChallenge(this.game.state, c.id, tier)) { this.app.audio.play('prestige'); this.game.refreshRates(); this.invalidate(); }
-          } }, `${isDone ? '✓ ' : ok ? '' : '🔒 '}Stufe ${tier + 1} → Z${goal}`));
+          } }, `${isDone ? '✓ ' : ok ? '' : 'Gesperrt · '}Stufe ${tier + 1} → Z${goal}`));
       });
       this.el.append(h('div', { class: 'card' }, h('div', { class: 'row' }, h('h3', null, c.name), h('span', { class: 'spacer' }), h('span', { class: 'pill gold' }, `${done}/3`)),
         h('p', { class: 'small' }, challengeDesc(c, Math.min(done, 2))), h('p', { class: 'small good' }, `Belohnung: ${c.rewardText}`), row));

@@ -6,7 +6,7 @@ import { Panel } from '../panel';
 export class AchievementsPanel extends Panel {
   id = 'achievements';
   title = 'Errungenschaften';
-  icon = '🏆';
+  icon = 'achievements';
   override wide = true;
   private group = 'Alle';
 

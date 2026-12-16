@@ -7,7 +7,7 @@ export interface ModalButton {
 }
 
 /** Shows a modal and resolves with the chosen button value ('' on dismiss). */
-export function modal(title: string, body: (Node | string)[], buttons: ModalButton[] = [{ label: 'OK', cls: 'primary', value: 'ok' }], opts: { dismissable?: boolean } = {}): Promise<string> {
+export function modal(title: string, body: (Node | string)[], buttons: ModalButton[] = [{ label: 'OK', cls: 'primary', value: 'ok' }], opts: { dismissable?: boolean; ref?: (close: (v: string) => void) => void } = {}): Promise<string> {
   return new Promise((resolve) => {
     const back = h('div', { class: 'modal-back', role: 'dialog', 'aria-modal': 'true', 'aria-label': title });
     const close = (v: string) => {
@@ -19,6 +19,7 @@ export function modal(title: string, body: (Node | string)[], buttons: ModalButt
       if (e.key === 'Escape' && opts.dismissable !== false) close('');
     };
     document.addEventListener('keydown', onKey);
+    opts.ref?.(close);
     const box = h('div', { class: 'modal' }, h('h2', null, title), ...body,
       h('div', { class: 'actions-row' }, ...buttons.map((b) => h('button', { class: `btn ${b.cls ?? ''}`, onclick: () => close(b.value) }, b.label))));
     back.append(box);

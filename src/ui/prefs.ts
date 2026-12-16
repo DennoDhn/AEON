@@ -18,6 +18,9 @@ export interface Prefs {
   confirmPrestige: boolean;
   floaters: boolean;
   devUnlocked: boolean;
+  /** cinematic sequences: full, short title cards, or off */
+  sequences: 'full' | 'short' | 'off';
+  advisor: boolean;
 }
 
 const DEFAULTS: Prefs = {
@@ -34,6 +37,8 @@ const DEFAULTS: Prefs = {
   confirmPrestige: true,
   floaters: true,
   devUnlocked: false,
+  sequences: 'full',
+  advisor: true,
 };
 
 function load(): Prefs {

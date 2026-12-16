@@ -35,7 +35,7 @@ function num(value: string | number, onChange: (v: string) => void, width = 90):
 export class AutomationPanel extends Panel {
   id = 'automation';
   title = 'Automatik';
-  icon = '⟳';
+  icon = 'automation';
   override wide = true;
 
   override visible(): boolean {
@@ -92,7 +92,7 @@ export class AutomationPanel extends Panel {
     this.el.append(misc);
 
     if (m.features.has('rules')) this.buildRules(m.ruleSlots);
-    else this.el.append(h('p', { class: 'muted small' }, '🔒 Der visuelle Regel-Editor („WENN … DANN … BIS“) wird durch Forschung freigeschaltet.'));
+    else this.el.append(h('p', { class: 'muted small' }, 'Gesperrt: Der visuelle Regel-Editor („WENN … DANN … BIS“) wird durch Forschung freigeschaltet.'));
   }
 
   private buildRules(slots: number): void {
@@ -106,7 +106,7 @@ export class AutomationPanel extends Panel {
 
   private ruleCard(r: Rule, idx: number, active: boolean): HTMLElement {
     const s = this.s;
-    const res = PRODUCIBLE.filter((x) => x.era <= s.era).map((x) => [x.id, `${x.icon} ${x.name}`] as [string, string]);
+    const res = PRODUCIBLE.filter((x) => x.era <= s.era).map((x) => [x.id, x.name] as [string, string]);
     const blds = BUILDINGS.filter((b) => isBuildingUnlocked(s, b)).map((b) => [b.id, b.name] as [string, string]);
     const rerender = () => this.invalidate();
     const status = h('span', { class: 'pill' });
@@ -151,7 +151,7 @@ export class AutomationPanel extends Panel {
       h('div', { class: 'row' }, toggle(r.enabled, (v) => { r.enabled = v; }), nameIn, status,
         idx > 0 ? h('button', { class: 'btn tiny ghost', title: 'nach oben', onclick: () => { const a = this.s.auto.rules; [a[idx - 1], a[idx]] = [a[idx]!, a[idx - 1]!]; rerender(); } }, '▲') : null,
         h('button', { class: 'btn tiny ghost', title: 'duplizieren', onclick: () => { const c = JSON.parse(JSON.stringify(r)) as Rule; c.id += 'c'; c.fired = 0; this.s.auto.rules.splice(idx + 1, 0, c); rerender(); } }, '⧉'),
-        h('button', { class: 'btn tiny danger', title: 'löschen', onclick: () => { this.s.auto.rules.splice(idx, 1); rerender(); } }, '🗑')),
+        h('button', { class: 'btn tiny danger', title: 'löschen', onclick: () => { this.s.auto.rules.splice(idx, 1); rerender(); } }, 'Löschen')),
       condWrap,
       h('div', { class: 'row small' }, h('button', { class: 'btn tiny ghost', onclick: () => { r.conds.push(this.defaultCond('res')); rerender(); } }, '+ Bedingung'),
         r.conds.length > 1 ? sel<'all' | 'any'>([['all', 'alle müssen gelten'], ['any', 'eine genügt']], r.mode, (v) => { r.mode = v; rerender(); }) : null),

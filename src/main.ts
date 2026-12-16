@@ -3,6 +3,8 @@
  * The renderer is loaded as a separate chunk so the game becomes interactive
  * even before (or without) WebGL.
  */
+import '@fontsource-variable/exo-2';
+import '@fontsource-variable/jetbrains-mono';
 import './ui/style.css';
 import { Game } from './game';
 import { App } from './ui/app';

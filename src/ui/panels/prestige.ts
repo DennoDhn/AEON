@@ -11,7 +11,7 @@ import { prefs } from '../prefs';
 export class PrestigePanel extends Panel {
   id = 'prestige';
   title = 'Prestige';
-  icon = '✧';
+  icon = 'prestige';
   override wide = true;
   private layer: LayerId = 'rebirth';
 
@@ -53,7 +53,7 @@ export class PrestigePanel extends Panel {
       const cost = upgradeCost(l.id, u.id, lvl);
       const btn = h('button', { class: 'btn gold small', disabled: max, onclick: () => {
         if (buyUpgrade(this.s, l.id, u.id)) { this.app.audio.play('buyBig'); this.invalidate(); } else this.app.audio.play('error');
-      } }, max ? 'MAX' : `${fmt(cost)} ${RES_BY_ID[l.currency]!.icon}`);
+      } }, max ? 'MAX' : `${fmt(cost)} ${RES_BY_ID[l.currency]!.name}`);
       if (!max) this.bind(() => { btn.disabled = (this.s.res[l.currency] ?? Big.ZERO).lt(cost); });
       this.el.append(h('div', { class: 'card upg' }, h('div', null, h('h3', null, u.name, h('span', { class: 'muted small' }, ` Stufe ${lvl}${u.maxLevel > 1 ? `/${u.maxLevel}` : ''}`)), h('p', { class: 'small' }, u.desc)), btn));
     }
@@ -71,7 +71,7 @@ export class PrestigePanel extends Panel {
     this.bind(() => {
       const st = this.s;
       const g = prestigeGain(st, l.id);
-      setText(gainEl, `+${fmt(g)} ${cur.icon}`);
+      setText(gainEl, `+${fmt(g)} ${cur.name}`);
       setText(haveEl, `${fmt(st.res[l.currency] ?? Big.ZERO)} ${cur.name}`);
       const t = Math.max(1, st.time.layer[l.id]);
       setText(rateEl, `Laufzeit ${fmtTime(st.time.layer[l.id])} · ${fmt(g.div(t / 60))}/min`);

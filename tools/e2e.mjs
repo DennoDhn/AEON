@@ -9,7 +9,7 @@ const BASE = `http://localhost:${PORT}/`;
 const SHOTS = new URL('../reports/e2e/', import.meta.url).pathname;
 mkdirSync(SHOTS, { recursive: true });
 
-const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore' });
+const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', detached: true });
 await new Promise((r) => setTimeout(r, 2500));
 
 const { chromium } = await loadPlaywright();
@@ -143,6 +143,38 @@ await test('Prestige: Rebirth durchführen', async () => {
   assert(st.echoes > echoes0 && st.era <= 2, JSON.stringify(st));
 });
 
+await test('Sequenz: erstes Rebirth zeigt Filmsequenz, Überspringen funktioniert', async () => {
+  await page.waitForSelector('.seq', { timeout: 3000 });
+  const title = await page.locator('.seq-title').innerText();
+  assert(/R\s*E\s*B\s*I\s*R\s*T\s*H/i.test(title.replace(/\n/g, '')), title);
+  await page.locator('.seq-skip').click();
+  await page.waitForSelector('.seq', { state: 'detached', timeout: 3000 });
+  const inSeq = await ev(() => document.body.classList.contains('in-seq'));
+  assert(!inSeq, 'body.in-seq still set');
+});
+
+await test('Berater: Hinweise aus dem Spielstand, Aktion ausführbar', async () => {
+  const hints = await ev(() => window.aeon.app.hints.map((h) => h.id));
+  assert(hints.length > 0, 'no hints');
+  await page.click('.guide');
+  await page.waitForSelector('.modal .advice .hint');
+  await page.locator('.modal .btn.primary').click();
+});
+
+await test('Welt-Steuerung: Ära-Ansicht, Kinomodus an/aus', async () => {
+  await page.click('.wdock .d-world');
+  await page.waitForSelector('.wsheet.open .ws-era');
+  await page.locator('.wsheet .ws-era').first().click();
+  await page.waitForTimeout(300);
+  const view = await ev(() => window.aeon.app.world?.view);
+  assert(view === 1, `view ${view}`);
+  await ev(() => window.aeon.app.setCinematic(true));
+  assert(await ev(() => document.body.classList.contains('cinematic')), 'cinematic not set');
+  await page.keyboard.press('Escape');
+  assert(!(await ev(() => document.body.classList.contains('cinematic'))), 'cinematic not left');
+  await ev(() => { window.aeon.app.toggleWorldSheet(false); window.aeon.app.world?.followEra(); });
+});
+
 await test('Speichern + Neuladen behält Fortschritt (IndexedDB)', async () => {
   await ev(() => window.aeon.game.save('manual'));
   const echoes = await ev(() => window.aeon.game.state.res.echoes.toNumber());
@@ -215,7 +247,7 @@ await test('Keine Laufzeitfehler insgesamt', async () => {
 });
 
 await browser.close();
-server.kill();
+try { process.kill(-server.pid, 'SIGTERM'); } catch { server.kill(); }
 console.log(results.join('\n'));
 console.log(`\n${results.length - failed}/${results.length} bestanden`);
 process.exit(failed ? 1 : 0);
