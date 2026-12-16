@@ -18,11 +18,19 @@ import { getMods, markDirty } from '../../engine/modifiers';
 import { eraRequirements } from '../../engine/progression';
 import { tick } from '../../engine/sim';
 import { deserialize, serialize, validateState } from '../../save/serialize';
-import { fmt, fmtTime, h, seg, setText } from '../dom';
+import { fmt, fmtTime, h, seg, setText, toggle as toggleEl } from '../dom';
 import { confirmModal } from '../modal';
 import { Panel } from '../panel';
+import { prefs, savePrefs, type Quality } from '../prefs';
+import { evolutionDef, type SeqDef } from '../sequences';
+import type { SfxId } from '../app';
+import type { FxToggles } from '../../render/world';
+import { PROJECTS } from '../../content/projects';
+import { BUILDINGS } from '../../content/buildings';
 
-type Tab = 'res' | 'unlock' | 'time' | 'diag' | 'profiles';
+type Tab = 'res' | 'unlock' | 'time' | 'gfx' | 'media' | 'diag' | 'profiles';
+
+const FX_LABEL: Record<keyof FxToggles, string> = { bloom: 'Bloom', particles: 'Partikel', post: 'Nachbearbeitung', lens: 'Gravitationslinse', shadows: 'Schatten' };
 
 export class DevPanel extends Panel {
   id = 'dev';
@@ -32,6 +40,10 @@ export class DevPanel extends Panel {
   private tab: Tab = 'res';
   private res = 'energy';
   private busy = '';
+  private preview: { dispose(): void; show(kind: string, era: number, detail?: number): void; tris: number } | null = null;
+  private pvKind = 'core';
+  private pvEra = 3;
+  private pvDetail = 1;
 
   override visible(): boolean { return false; } // reached via settings only
 
@@ -42,11 +54,14 @@ export class DevPanel extends Panel {
     this.el.append(h('div', { class: 'card warn-card' }, h('b', null, 'Entwicklerwerkzeuge'),
       h('p', { class: 'small' }, 'Jede Manipulation legt vorher automatisch einen Wiederherstellungspunkt an und markiert den Spielstand dauerhaft als Testprofil. Für gefahrloses Testen den Testslot verwenden (Einstellungen → Spielstände).'),
       s.meta.isTest ? h('p', { class: 'small warn' }, `Dieser Stand ist ein Testprofil: ${s.meta.testReason}`) : null));
-    this.el.append(seg<Tab>([['res', 'Ressourcen'], ['unlock', 'Freischalten'], ['time', 'Zeit'], ['diag', 'Diagnose'], ['profiles', 'Testprofile']], this.tab, (v) => { this.tab = v; this.invalidate(); }));
+    this.el.append(seg<Tab>([['res', 'Ressourcen'], ['unlock', 'Freischalten'], ['time', 'Zeit'], ['gfx', 'Grafik & Welt'], ['media', 'Sequenzen & Audio'], ['diag', 'Diagnose'], ['profiles', 'Testprofile']], this.tab, (v) => { this.tab = v; this.invalidate(); }));
+    if (this.tab !== 'gfx' && this.preview) { this.preview.dispose(); this.preview = null; }
     if (this.busy) this.el.append(h('p', { class: 'warn' }, this.busy));
     if (this.tab === 'res') this.resTab();
     else if (this.tab === 'unlock') this.unlockTab();
     else if (this.tab === 'time') this.timeTab();
+    else if (this.tab === 'gfx') this.gfxTab();
+    else if (this.tab === 'media') this.mediaTab();
     else if (this.tab === 'diag') this.diagTab();
     else this.profilesTab();
   }
@@ -142,6 +157,108 @@ export class DevPanel extends Panel {
         this.invalidate();
         try { await g.runOffline(sec, true); } finally { this.busy = ''; this.invalidate(); }
       })))));
+  }
+
+  // ------------------------------------------------------------ graphics & world (render-only, never touches the save)
+
+  private gfxTab(): void {
+    const w = this.app.world;
+    this.el.append(h('p', { class: 'small muted' }, 'Alles in diesem Bereich wirkt nur auf die Darstellung – der Spielstand bleibt unverändert und wird nicht als Testprofil markiert.'));
+    if (!w) { this.el.append(h('p', { class: 'warn' }, 'Kein Renderer aktiv (WebGL nicht verfügbar).')); return; }
+    // world views (all 12, regardless of progress)
+    this.el.append(h('div', { class: 'card' }, h('h3', null, 'Weltansichten'),
+      h('div', { class: 'row wrap', style: 'gap:4px' }, ...ERAS.map((e) => this.btn(`${e.id} ${e.name}`, () => { w.showEra(e.id, true); this.invalidate(); }, w.view === e.id ? 'primary' : 'ghost'))),
+      h('div', { class: 'row wrap', style: 'gap:6px;margin-top:6px' },
+        this.btn('Sofort (ohne Übergang)', () => { w.showEra(w.view === 12 ? 1 : w.view + 1, true, 'instant'); this.invalidate(); }),
+        this.btn('Evolutionsflug testen', () => void w.playEvolution(w.view)),
+        this.btn('Aktueller Ära folgen', () => { w.followEra(); this.invalidate(); }))));
+    // camera
+    const cam = h('div', { class: 'row wrap', style: 'gap:4px' }, ...w.presetNames().map((n, i) => this.btn(n || `Preset ${i + 1}`, () => w.flyPreset(i))));
+    this.el.append(h('div', { class: 'card' }, h('h3', null, 'Kamera'), cam,
+      h('div', { class: 'row wrap', style: 'gap:10px;margin-top:8px' },
+        h('label', { class: 'row small' }, toggleEl(w.rig.free, (v) => w.setFreeCamera(v)), 'Freie Kamera (WASD, Q/E, Maus)'),
+        h('label', { class: 'row small' }, toggleEl(w.cinematic, (v) => this.app.setCinematic(v)), 'Kino-Autopilot'),
+        this.btn('Fokus: nächstes Bauwerk', () => w.focusNext()))));
+    // quality + effects
+    const q = seg<Quality>([['auto', 'Auto'], ['eco', 'Eco'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['cinematic', 'Cinematic']], prefs.quality, (v) => { prefs.quality = v; savePrefs(); w.setQuality(v); });
+    const fx = h('div', { class: 'row wrap', style: 'gap:10px;margin-top:8px' }, ...(Object.keys(FX_LABEL) as (keyof FxToggles)[]).map((k) => h('label', { class: 'row small' }, toggleEl(w.fx[k], (v) => w.setFx(k, v)), FX_LABEL[k])));
+    this.el.append(h('div', { class: 'card' }, h('h3', null, 'Qualität & Effekte'), q, fx));
+    // stress + megaprojects
+    const stress = seg<number>([[1, '1×'], [10, '10×'], [1000, '1000×'], [1e6, '10⁶×'], [1e9, '10⁹×']], w.stress, (v) => w.setStress(v));
+    this.el.append(h('div', { class: 'card' }, h('h3', null, 'Stresstest & Megaprojekte'),
+      h('p', { class: 'tiny muted' }, 'Multipliziert die dargestellten Gebäudezahlen (Aggregation: Milliarden Maschinen sehen mächtiger aus als Tausende) – nur visuell.'), stress,
+      h('label', { class: 'row small', style: 'margin-top:8px' }, toggleEl(w.previewProjects, (v) => { w.previewProjects = v; w.setStress(w.stress); }), `Alle ${PROJECTS.length} Megaprojekte vollendet zeigen (Vorschau)`)));
+    // live statistics
+    const kv = h('div', { class: 'kv small' });
+    for (const k of Object.keys(w.info())) { const v = h('b'); kv.append(h('span', null, k), v); this.bind(() => setText(v, String(this.app.world?.info()[k] ?? ''))); }
+    this.el.append(h('div', { class: 'card' }, h('h3', null, 'Leistung & WebGL'), kv));
+    // screenshot mode
+    const shotOut = h('div', { class: 'row wrap', style: 'gap:6px;margin-top:6px' });
+    this.el.append(h('div', { class: 'card' }, h('h3', null, 'Screenshot-Modus'),
+      h('div', { class: 'row wrap', style: 'gap:6px' },
+        this.btn('Bild aufnehmen (PNG)', async () => {
+          const url = await w.screenshot();
+          shotOut.replaceChildren(h('a', { class: 'btn small primary', href: url, download: `aeon-era${w.view}-${Date.now()}.png` }, 'Herunterladen'), h('img', { src: url, style: 'max-width:160px;border-radius:6px;border:1px solid var(--line)' }));
+        }),
+        this.btn('UI 8 s ausblenden', () => { document.body.classList.add('cinematic'); setTimeout(() => { if (!w.cinematic) document.body.classList.remove('cinematic'); }, 8000); })),
+      shotOut));
+    // model preview
+    const cv = h('canvas', { style: 'width:100%;height:260px;display:block;border-radius:10px;border:1px solid var(--line)' });
+    const info = h('p', { class: 'tiny muted' });
+    const kinds = [...new Set(BUILDINGS.map((b) => b.visual as string))];
+    const kindSel = h('select', { onchange: (e: Event) => { this.pvKind = (e.target as HTMLSelectElement).value; this.showPreview(info); } }, ...kinds.map((k) => h('option', { value: k, selected: k === this.pvKind }, `${k} – ${BUILDINGS.filter((b) => b.visual === k).map((b) => b.name).slice(0, 2).join(', ')}`)));
+    const eraSel = h('select', { onchange: (e: Event) => { this.pvEra = Number((e.target as HTMLSelectElement).value); this.showPreview(info); } }, ...ERAS.map((e) => h('option', { value: String(e.id), selected: e.id === this.pvEra }, `Palette ${e.id} ${e.name}`)));
+    const det = seg<number>([[1, 'LOD hoch'], [0.5, 'LOD niedrig']], this.pvDetail, (v) => { this.pvDetail = v; this.showPreview(info); });
+    this.el.append(h('div', { class: 'card' }, h('h3', null, 'Modellvorschau'), h('div', { class: 'row wrap', style: 'gap:6px;margin-bottom:6px' }, kindSel, eraSel, det), cv, info));
+    if (this.preview) { this.preview.dispose(); this.preview = null; }
+    void import('../../render/preview').then((m) => {
+      if (!cv.isConnected) return;
+      this.preview = new m.ModelPreview(cv);
+      this.showPreview(info);
+    }).catch((e) => setText(info, `Vorschau nicht verfügbar: ${(e as Error).message}`));
+  }
+
+  private showPreview(info: HTMLElement): void {
+    if (!this.preview) return;
+    this.preview.show(this.pvKind, this.pvEra, this.pvDetail);
+    setText(info, `${this.pvKind}: ${Math.round(this.preview.tris).toLocaleString('de-DE')} Dreiecke · bewegliche Teile werden im Vertex-Shader animiert`);
+  }
+
+  // ------------------------------------------------------------ sequences & audio
+
+  private mediaTab(): void {
+    const a = this.app;
+    const s = this.s;
+    this.el.append(h('p', { class: 'small muted' }, `Sequenz- und Audiotests verändern den Spielstand nicht. Einstellung „Filmsequenzen“: ${prefs.sequences === 'off' ? 'Aus – Tests werden trotzdem nicht abgespielt; in den Einstellungen aktivieren' : prefs.sequences === 'short' ? 'Kurz' : 'Voll'}.`));
+    const eraSel = h('select', null, ...ERAS.map((e) => h('option', { value: String(e.id), selected: e.id === Math.min(12, s.era + 1) }, `${e.id}. ${e.name}`)));
+    const defs: [string, () => SeqDef][] = [
+      ['Durchbruch', () => ({ kind: 'breakthrough', kicker: 'Forschungsdurchbruch', title: 'Fusionszündung', subtitle: 'Test-Sequenz' })],
+      ['Megaprojekt', () => ({ kind: 'project', kicker: 'Megaprojekt vollendet', title: PROJECTS[3]!.name, subtitle: PROJECTS[3]!.reward })],
+      ['Erste Kolonie', () => ({ kind: 'colony', kicker: 'Erste Kolonie', title: 'Eine neue Welt', subtitle: 'Test-Sequenz' })],
+      ['Prestige', () => ({ kind: 'prestige', kicker: 'Erstes Rebirth', title: 'Rebirth', subtitle: 'Test-Sequenz', items: [{ res: 'echoes', text: 'Neue Währung: Echos' }] })],
+      ['Reality Reset', () => ({ kind: 'reality', kicker: 'Erster Reality Reset', title: 'Neue Wirklichkeit', subtitle: 'Test-Sequenz' })],
+      ['Infinity', () => ({ kind: 'infinity', kicker: 'Jenseits von allem', title: 'Infinity', subtitle: 'Test-Sequenz' })],
+    ];
+    this.el.append(h('div', { class: 'card' }, h('h3', null, 'Filmsequenzen'),
+      h('div', { class: 'row wrap', style: 'gap:6px' }, eraSel, this.btn('Evolution abspielen', () => { this.app.close(); a.seq.play(evolutionDef(Number(eraSel.value)), true); })),
+      h('div', { class: 'row wrap', style: 'gap:6px;margin-top:6px' }, ...defs.map(([n, d]) => this.btn(n, () => { this.app.close(); a.seq.play(d(), true); }))),
+      h('p', { class: 'tiny muted' }, 'Hinweis: Die Evolutionssequenz fliegt in die gewählte Welt; danach folgt die Kamera wieder der echten Ära.')));
+    // audio
+    const st = h('b');
+    this.bind(() => setText(st, a.audio.state()));
+    const sfx: SfxId[] = ['click', 'toggle', 'open', 'close', 'pulse', 'buy', 'buyBig', 'research', 'achievement', 'event', 'error', 'discharge', 'launch', 'era', 'prestige'];
+    const scape = h('select', null, ...ERAS.map((e) => h('option', { value: String(e.id), selected: e.id === s.era }, `${e.id}. ${e.name}`)));
+    const inten = h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: '0.5' });
+    inten.addEventListener('input', () => a.audio.setIntensity?.(Number(inten.value)));
+    this.el.append(h('div', { class: 'card' }, h('h3', null, 'Audio'), h('p', { class: 'small' }, 'Status: ', st, ' – vollständig prozedural (Web Audio), keine Audiodateien.'),
+      h('div', { class: 'section-title' }, 'Effekte'),
+      h('div', { class: 'row wrap', style: 'gap:4px' }, ...sfx.map((id) => this.btn(id, () => { a.audio.unlock(); a.audio.play(id); }))),
+      h('div', { class: 'section-title' }, 'Sequenz-Cues'),
+      h('div', { class: 'row wrap', style: 'gap:4px' }, ...['breakthrough', 'project', 'prestige', 'evolution', 'infinity'].map((k) => this.btn(k, () => { a.audio.unlock(); a.audio.cue?.(k); }))),
+      h('div', { class: 'section-title' }, 'Klanglandschaft & Musikschichten'),
+      h('div', { class: 'row wrap', style: 'gap:6px' }, scape, this.btn('Anhören', () => a.audio.previewEra?.(Number(scape.value))), this.btn('Zur Spiel-Ära', () => a.audio.setEra(this.s.era))),
+      h('div', { class: 'row', style: 'gap:8px;margin-top:8px' }, h('span', { class: 'small' }, 'Intensität'), inten),
+      h('p', { class: 'tiny muted' }, 'Intensität blendet Arpeggio (ab ~0), Puls (ab 0.55) und Leitmelodie (ab 0.85) ein. Im Spiel folgt sie dem Zeitalterfortschritt und aktiven Fähigkeiten.')));
   }
 
   private diagTab(): void {

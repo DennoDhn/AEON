@@ -9,6 +9,7 @@
  * transitions and the cinematic sequences.
  */
 import * as THREE from 'three';
+import { PROJECTS } from '../content/projects';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -90,6 +91,8 @@ export class World {
   preset: Preset = 'high';
   fx: FxToggles = { bloom: true, particles: true, post: true, lens: true, shadows: true };
   stress = 1;
+  /** dev: render every megaproject as completed (render-only, save untouched) */
+  previewProjects = false;
   onScene: ((era: number) => void) | null = null;
   onFocus: ((name: string) => void) | null = null;
   renderer!: THREE.WebGLRenderer;
@@ -297,6 +300,7 @@ export class World {
 
   private initRenderer(): void {
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', alpha: false, stencil: false });
+    this.renderer.info.autoReset = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -350,11 +354,12 @@ export class World {
     for (let e = 1; e <= 12; e++) eraPow[e] = Math.log10(1 + tot[e]! * this.stress);
     const proj: Record<string, number> = {};
     for (const [k, v] of Object.entries(s.projects)) proj[k] = v.stage;
+    if (this.previewProjects) for (const p of PROJECTS) proj[p.id] = p.stages;
     let prestige = 0;
     for (const k of Object.keys(s.prestige) as (keyof GameState['prestige'])[]) prestige += s.prestige[k].count;
     let logV = 0;
     try { logV = this.getLogV(); } catch { /* ignore */ }
-    return { era: s.era, maxEra: s.stats.maxEra, b: s.buildings, eraPow, proj, colonies: s.exp.colonized.length, prestige, logV, stress: this.stress };
+    return { era: s.era, maxEra: s.stats.maxEra, b: s.buildings, eraPow, proj, colonies: this.previewProjects ? Math.max(12, s.exp.colonized.length) : s.exp.colonized.length, prestige, logV, stress: this.stress };
   }
 
   private swapScene(era: number, arrival: 'instant' | 'evolution' | 'keep'): void {
@@ -421,6 +426,7 @@ export class World {
     const cap = prefs.powerSave ? 30 : Math.min(c.fps, prefs.fpsCap || 120);
     if (cap && now - this.lastRender < 1000 / cap - 2) return;
     const t0 = performance.now();
+    this.renderer.info.reset(); // count the whole frame (scene + post passes), see initRenderer
     const dtReal = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.lastRender = now;

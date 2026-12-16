@@ -55,6 +55,10 @@ export interface AudioApi {
   state(): string;
   /** cinematic swell for sequences (optional) */
   cue?(kind: string): void;
+  /** 0..1 game intensity for layered music (optional) */
+  setIntensity?(x: number): void;
+  /** dev: audition an era soundscape */
+  previewEra?(era: number): void;
 }
 export type SfxId = 'click' | 'pulse' | 'buy' | 'buyBig' | 'research' | 'era' | 'prestige' | 'error' | 'event' | 'toggle' | 'achievement' | 'open' | 'close' | 'discharge' | 'launch';
 
@@ -466,6 +470,9 @@ export class App {
       if (up) this.eraFlash(s.era);
       if (this.wsheet.classList.contains('open')) this.renderWorldSheet();
     }
+    // music intensity: era progress, active abilities, evolution ready
+    const anyActive = (['overdrive', 'surge', 'timewarp'] as AbilityId[]).some((id) => s.abilities[id].active > 0);
+    this.audio.setIntensity?.(canAdvanceEra(s) ? 1 : Math.min(0.95, 0.15 + prog * 0.75 + (anyActive ? 0.25 : 0)));
     this.checkMilestones(s);
     if (this.current && this.drawer.classList.contains('open')) this.current.refresh();
   }

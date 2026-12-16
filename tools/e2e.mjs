@@ -114,13 +114,16 @@ await test('Regel-Editor: Regel anlegen', async () => {
   await page.screenshot({ path: SHOTS + 'rules.png' });
 });
 
-await test('Alle Weltebenen rendern', async () => {
+await test('Alle 12 Ära-Welten rendern', async () => {
   await ev(() => window.aeon.app.close());
-  for (let i = 0; i < 8; i++) {
-    await ev((l) => window.aeon.app.world.setLayer(l, true), i);
-    await page.waitForTimeout(1700);
-    await page.screenshot({ path: `${SHOTS}layer-${i}.png` });
+  for (let e = 1; e <= 12; e++) {
+    await ev((n) => window.aeon.app.world.showEra(n, true, 'instant'), e);
+    await page.waitForTimeout(1500);
+    const st = await ev(() => ({ view: window.aeon.app.world.view, calls: Number(window.aeon.app.world.info()['Draw Calls']) }));
+    assert(st.view === e && st.calls > 3, `era ${e}: ${JSON.stringify(st)}`);
+    await page.screenshot({ path: `${SHOTS}era-${String(e).padStart(2, '0')}.png` });
   }
+  await ev(() => window.aeon.app.world.followEra());
   assert(errors.length === 0, errors.join(' | '));
 });
 
@@ -154,6 +157,7 @@ await test('Sequenz: erstes Rebirth zeigt Filmsequenz, Überspringen funktionier
 });
 
 await test('Berater: Hinweise aus dem Spielstand, Aktion ausführbar', async () => {
+  await ev(() => window.aeon.app.close());
   const hints = await ev(() => window.aeon.app.hints.map((h) => h.id));
   assert(hints.length > 0, 'no hints');
   await page.click('.guide');
