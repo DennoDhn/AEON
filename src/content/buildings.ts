@@ -160,6 +160,7 @@ const SPECS: Record<number, Spec[]> = {
     { id: 'brane_anchor', name: 'Branen-Anker', desc: 'Stabilisiert Dimensionsrisse. Zusätzlich +4 % Produktion in Zeitalter 10 je Einheit.', branch: 'dimension', visual: 'spire', t: 2.6, cost: 'void:0.6,gravity:0.4', boost: [E(10), 0.04], requires: 't_brane' },
     { id: 'echo_chamber', name: 'Echokammer', desc: 'Sammelt Wissen paralleler Realitäten.', branch: 'dimension', visual: 'dome', t: 3.2, cost: 'fragments:0.5,qubits:0.5', prod: 'data:0.7,temporal:0.3', cons: 'void:0.1', requires: 't_echo' },
     { id: 'fold_engine', name: 'Faltungsmaschine', desc: 'Komprimiert Raum zu Energie.', branch: 'dimension', visual: 'tesseract', t: 3.8, cost: 'void:0.5,temporal:0.5', prod: 'gravity:0.5,void:0.5', cons: 'fragments:0.1', requires: 't_fold' },
+    { id: 'brane_lattice', name: 'Branen-Gitter', desc: 'Ein Netz aus Dimensionsankern, das Fragmente aus allen angrenzenden Ebenen einsammelt.', branch: 'dimension', visual: 'portal', t: 4.4, cost: 'fragments:0.5,void:0.5', prod: 'fragments:0.7,void:0.3', cons: 'gravity:0.1', requires: 't_lattice' },
   ],
   11: [
     { id: 'universe_seeder', name: 'Universumssäer', desc: 'Kondensiert Startbedingungen neuer Universen.', branch: 'cosmology', visual: 'bubble', t: 0, cost: 'void:0.5,fragments:0.5', prod: 'seeds:1', cons: 'void:0.2', free: true },
@@ -178,6 +179,7 @@ const SPECS: Record<number, Spec[]> = {
     { id: 'paradox_engine', name: 'Paradoxmaschine', desc: 'Nutzt widersprüchliche Zustände als Energiequelle.', branch: 'reality', visual: 'tesseract', t: 2.4, cost: 'existence:0.5,temporal:0.5', prod: 'existence:0.7,temporal:0.3', cons: 'reality:0.1', requires: 't_paradox' },
     { id: 'infinity_mirror', name: 'Unendlichkeitsspiegel', desc: 'Reflektiert Existenz in sich selbst.', branch: 'reality', visual: 'mirrorInf', t: 3, cost: 'existence:0.6,essence:0.4', prod: 'existence:1', cons: 'essence:0.1', requires: 't_mirrorinf' },
     { id: 'omega_point', name: 'Omegapunkt', desc: 'Der Endpunkt aller Berechnung. +8 % Produktion in Zeitalter 12 je Einheit.', branch: 'reality', visual: 'singularity', t: 3.6, cost: 'existence:0.5,reality:0.5', boost: [E(12), 0.08], requires: 't_omega' },
+    { id: 'genesis_engine', name: 'Genesis-Maschine', desc: 'Schließt den Kreis: erschafft aus Existenz neue Realität – und erinnert sich an den ersten Funken.', branch: 'reality', visual: 'core', t: 4.2, cost: 'existence:0.6,reality:0.4', prod: 'reality:0.6,existence:0.4', cons: 'essence:0.1', requires: 't_genesis_engine' },
   ],
 };
 
