@@ -1,0 +1,22 @@
+import { BOTS, runBot } from '../src/balance/bot';
+import { createState } from '../src/engine/state';
+import { formatBig } from '../src/core/bignum';
+import { BUILDINGS } from '../src/content/buildings';
+import { TECHS } from '../src/content/techs';
+import { ACHIEVEMENTS } from '../src/content/achievements';
+import { CHALLENGE_COUNT } from '../src/content/challenges';
+import { RESOURCES } from '../src/content/resources';
+
+console.log(`buildings=${BUILDINGS.length} techs=${TECHS.length} ach=${ACHIEVEMENTS.length} challenges=${CHALLENGE_COUNT} res=${RESOURCES.length}`);
+const kind = (process.argv[2] ?? 'active') as keyof typeof BOTS;
+const hours = Number(process.argv[3] ?? 1);
+const s = createState(42, 0);
+const t0 = Date.now();
+const prof = { ...BOTS[kind] }; if (process.argv[4] === 'np') prof.prestigeFactor = Infinity;
+const st = runBot(s, prof, hours * 3600, 7);
+console.log(`wall ${(Date.now() - t0) / 1000}s era=${s.era} maxEra=${s.stats.maxEra}`);
+console.log('eras', Object.entries(s.stats.eraTimes).map(([e, t]) => `${e}@${(t / 60).toFixed(1)}m`).join(' '));
+console.log('prestige', JSON.stringify(st.prestiges), 'techs', Object.keys(s.techs).length, 'stall', (st.longestStall / 60).toFixed(1), 'm');
+for (const r of RESOURCES) if (!s.res[r.id]!.isZero()) process.stdout.write(`${r.id}=${formatBig(s.res[r.id]!)} `);
+console.log();
+console.log('buildings', Object.entries(s.buildings).filter(([, v]) => v > 0).map(([k, v]) => `${k}:${v}`).join(' '));
