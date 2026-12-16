@@ -1,6 +1,6 @@
 # Projektstatus
 
-Ehrlicher Stand dieser Version (0.1.0). „Fertig“ heißt: implementiert, im Spiel erreichbar und durch Unit-, E2E- oder Simulatortests abgedeckt.
+Ehrlicher Stand dieser Version (0.2.0 – „Cinematic Evolution“). „Fertig“ heißt: implementiert, im Spiel erreichbar und durch Unit-, E2E- oder Simulatortests abgedeckt.
 
 ## Fertig
 
@@ -20,37 +20,42 @@ Ehrlicher Stand dieser Version (0.1.0). „Fertig“ heißt: implementiert, im S
 - Autosave sowie automatische Backups und Wiederherstellungspunkte vor riskanten Aktionen.
 - Export und Import mit Prüfsumme, versionierte Migrationen (v1 bis v4), Reparatur und Validierung beschädigter Stände.
 
-**Präsentation**
-- Mobile-first-UI mit 12 Panels und Desktop-Layout.
-- Three.js-Welt mit 8 Ebenen, Bloom, Instancing, vier Qualitätsstufen mit Auto-Anpassung, FPS-Limit, Energiesparmodus und Behandlung von Kontextverlust.
-- Generative Musik je Zeitalter, Klangeffekte, Ambient und 4 Lautstärkebusse.
-- PWA: Manifest, Icons, Service Worker (Precache, Offline-Neustart E2E-getestet).
+**Präsentation (Phase II, neu)**
+- Eigene Render-Engine: 12 Ära-Szenen mit eigener Beleuchtung, Atmosphäre und Kamerapresets; 46 prozedurale Bauwerkstypen mit beweglichen Teilen (Vertex-Shader), Instancing je Typ, Distanz-LOD (hoch/niedrig), Einwachs-Animation, Aggregation großer Stückzahlen. Details: [ARCHITEKTUR.md](ARCHITEKTUR.md#darstellung-srcrender).
+- Die Welt spiegelt den Zustand: Gebäudezahlen, Gebäude früherer Ären, Megaprojekt-Stufen (Orbitalring, Dyson-Schwarm …), Kolonien.
+- Effekte: Bloom, GPU-Partikel, Akkretionsscheibe, Gravitationslinse, Schockwellen, Vignette/Körnung/Chroma – einzeln abschaltbar (Dev).
+- Kamera: Orbit, Touch, Pinch, Pan, Flüge, Bauwerksfokus per Tippen, Evolutionsflug zwischen den Welten, Kinomodus mit Autopilot, Vollbild.
+- Qualitätspresets Eco, Low, Medium, High, Ultra, Cinematic; Auto mit dynamischer Auflösung und Preset-Stufen; Energiesparmodus; Kontextverlust-Behandlung; Ressourcenfreigabe beim Szenenwechsel.
+- Filmsequenzen für Evolution, Durchbruch, Megaprojekt, erste Kolonie, Prestige, Reality Reset, erste Infinity – überspringbar, gedrosselt, Voll/Kurz/Aus.
+- UI: eigenes SVG-Icon-System ohne Emoji, eigene Schriften (OFL, lokal), Welt-Dock, Ära-Auswahl, animierte Zähler, Desktop-/Tablet-/Hoch- und Querformat-Layouts mit Safe Areas.
+- Berater mit ausschließlich zustandsbasierten Hinweisen (Unit-Tests), abschaltbar.
+- Audio: Klanglandschaft je Zeitalter, Musik in vier dynamischen Schichten, Sequenz-Cues, leise Kaufgeräusche; komplett prozedural, keine Audiodateien.
+- PWA: Manifest, Icons, Service Worker (Precache inkl. Schriften, Offline-Neustart E2E-getestet), GitHub-Pages-Workflow.
 
-**Entwicklerwerkzeuge** (versteckt; jede Aktion legt einen Wiederherstellungspunkt an und markiert den Stand als TEST)
+**Entwicklerwerkzeuge** (versteckt; jede *Spielstand*-Manipulation legt einen Wiederherstellungspunkt an und markiert den Stand als TEST)
 - Ressourcen und Freischaltungen manipulieren, Subsysteme zurücksetzen.
 - Zeit: 1–1000×, Pause, Einzeltick, Offline-Simulation bis 30 Tage.
+- **Grafik & Welt (neu, reine Darstellung – verändert den Spielstand nicht):** alle 12 Weltansichten, Übergänge, Kamerapresets, freie Kamera, Kino-Autopilot, Qualitätsumschaltung, Effekt-Schalter, Stresstest (×10⁹), Megaprojekt-Vorschau, Live-Werte (FPS, Frame-Zeit, Draw Calls, Dreiecke, Objekte, Instanzen, Geometrien, Texturen, Shader, WebGL-Version, Kontext), Screenshot (PNG) und UI-Ausblenden, Modellvorschau mit LOD-Umschaltung.
+- **Sequenzen & Audio (neu):** jede Sequenzart abspielen, Effekte, Cues, Klanglandschaften aller Ären, Intensitätsregler.
 - Diagnose: FPS, Tickdauer, Multiplikatoren, Engpässe, Savegröße, Service Worker, Validierung, Roundtrip und Fehlerprotokoll.
 - 11 Testprofile: frisch, 10 min, 1 h, 1 Tag, 1 Woche, fortgeschritten, alle Zeitalter, Endgame, Extrem, beschädigt und alter v1-Stand.
 
 **Qualitätssicherung**
-- vitest: Zahlen, Inhaltsintegrität, Ökonomie, Prestige, Automatisierung, Offline gegen Online, 30 Tage offline, Saves und Migration.
-- 32 Playwright-E2E-Tests:
-  - Boot, Rendering und Kauf
-  - alle Panels und alle Weltebenen
-  - Offline, Prestige und Persistenz
-  - beschädigte und extreme Stände
-  - Export/Import und PWA-Offline
-- Balancing-Simulator mit 8 Spielertypen von 10 min bis 365 Tage. Der Bericht liegt in `reports/balance-report.md`, siehe auch [BALANCING.md](BALANCING.md).
+- vitest (37 Tests): Zahlen, Inhaltsintegrität, Ökonomie, Prestige, Automatisierung, Offline gegen Online (inkl. Regressionstest zum Automatik-Takt), 30 Tage offline, Saves und Migration, Berater.
+- 35 Playwright-E2E-Tests: Boot, Rendering und Kauf; alle Panels; alle 12 Ära-Welten (mit Draw-Call-Prüfung); Offline, Prestige, Filmsequenz überspringen, Berater, Welt-Steuerung und Kinomodus; Persistenz; beschädigte und extreme Stände; Export/Import; PWA-Offline; Desktop-Layout.
+- Visuelle QA: Screenshots aller 12 Ären auf Telefon, Tablet und Desktop in mehreren Presets (`tools/shots.mjs`, Kontaktbögen in `reports/visual-qa/`), vorher/nachher.
+- Browser-Durchlauf des Frühspiels in Echtzeit (frischer, regulärer Spielstand, nur Impuls + Berater-Aktionen + Forschung): Zeitalter 2 nach ca. 5:50 min, keine Laufzeitfehler, Spielstand nicht als Test markiert.
+- Render-Leistungsmatrix (`tools/perf.mjs` → `reports/PERFORMANCE.md`).
+- Balancing-Simulator mit 8 Spielertypen von 10 min bis 365 Tage. Der Bericht liegt in `reports/balance-report.md`, siehe auch [BALANCING.md](BALANCING.md). Phase II hat keine Balancing-Kurven verändert.
 
 ## Offen / bewusst nicht umgesetzt
 
 - **Sprache:** Die Oberfläche gibt es nur auf Deutsch. Texte liegen in den Inhaltsdateien; ein i18n-Layer fehlt.
 - **Cloud-Speicher und Konten:** Es gibt keine. Spielstände sind nur lokal und lassen sich per Export übertragen.
 - **Post-Infinity:** Nach Infinity beginnt der Zyklus von vorn mit stärkeren IP-Upgrades. Eine weitere Ebene mit eigenen Mechaniken (z. B. „Eternity“) gibt es nicht.
-- **LOD:** Die Detailstufen kommen aus Qualitätsstufen (Partikelzahl, Auflösung, Bloom) und dem Überblenden der Ebenen. Eine geometrische Distanz-LOD je Objekt gibt es nicht.
 - **Barrierefreiheit:** Es gibt „Bewegung reduzieren“, Tastaturbedienung der Buttons und ARIA-Grundlagen. Ein vollständiger Screenreader-Durchgang wurde nicht gemacht.
-- **Audio:** Die Musik ist algorithmisch und nutzt keine Samples. Die Qualität hängt vom Gerät ab und wurde nicht auf echten Mobilgeräten abgehört.
-- **Grafiktests:** Die E2E-Tests laufen mit SwiftShader (Software-WebGL). Auf echter mobiler GPU-Hardware wurden Leistung und Optik nicht gemessen.
+- **Keine Tests auf echten Geräten.** In der Entwicklungsumgebung standen weder iPhone/iPad noch Android-Geräte noch eine Desktop-GPU zur Verfügung. Alle Grafik- und Leistungsprüfungen liefen in headless Chromium mit SwiftShader (Software-Rasterizer) und emulierten Viewports (390×844, 844×390, 1024×768, 1600×900). Hardwareunabhängige Werte (Draw Calls ≤ 135, Dreiecke ≤ 0,58 Mio. bei *Cinematic*, ≤ 0,27 Mio. bei *Medium*) sind gemessen; das 60-FPS-Ziel auf echten Telefonen ist **nicht** verifiziert. Ebenso wurden Safe Areas, Touch-Gesten, Vollbild und Audio nicht auf echter Hardware geprüft.
+- **Audio:** Die Musik ist algorithmisch und nutzt keine Samples. Sie wurde in dieser Umgebung nicht abgehört (kein Audioausgang); geprüft sind nur Fehlerfreiheit und Ablauf.
 
 ## Bekannte Einschränkungen
 

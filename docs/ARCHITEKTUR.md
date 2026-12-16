@@ -15,7 +15,7 @@ main.ts ──► Game (game.ts)            Spielschleife, Autosave, Backups, Of
              ├─► engine/*             tick(), Kaufen, Forschen, Prestige, Automatisierung …
              ├─► save/*               serialize/migrate/revive/validate, IndexedDB-Backend
              ├─► ui/App + panels/*    DOM-Oberfläche (liest State, ruft Engine-Funktionen)
-             ├─► render/World         Three.js, liest 2×/s einen Snapshot (WorldApi)
+             ├─► render/World         Three.js-Engine, 12 Ära-Szenen, liest 2×/s einen Snapshot
              └─► audio/AudioEngine    Web Audio, reagiert auf Spielereignisse (AudioApi)
 ```
 
@@ -55,7 +55,7 @@ UI, Welt und Audio sind austauschbar. Ohne WebGL läuft das Spiel ohne Welt weit
 
 ## Offline (`engine/offline.ts`, `workers/offline.worker.ts`)
 
-Abwesenheit wird **mit der vollständigen Simulation** nachgespielt: Produktion, Engpässe, Kapazitäten, Automatisierung, Forschungswarteschlange, Expeditionen und Ereignisse mit Standardentscheidung. Dafür werden höchstens 2400 geometrisch wachsende Schritte verwendet. Über 600 s läuft das in einem Web Worker mit Fortschrittsanzeige. Danach zeigt eine Zusammenfassung Gewinne, Forschungen, Käufe, Expeditionen, Ereignisse und Erfolge. Tests sichern zwei Eigenschaften ab: Online und offline weichen um weniger als 0.1 log10 ab, und 30 Tage offline bleiben endlich.
+Abwesenheit wird **mit der vollständigen Simulation** nachgespielt: Produktion, Engpässe, Kapazitäten, Automatisierung, Forschungswarteschlange, Expeditionen und Ereignisse mit Standardentscheidung. Dafür werden höchstens 2400 geometrisch wachsende Schritte verwendet. Über 600 s läuft das in einem Web Worker mit Fortschrittsanzeige. Danach zeigt eine Zusammenfassung Gewinne, Forschungen, Käufe, Expeditionen, Ereignisse und Erfolge. Tests sichern zwei Eigenschaften ab: Online und offline stimmen in den Kapazitätsmetriken (Gebäude, Forschung, Wertrate) überein, und 30 Tage offline bleiben endlich. Die frühere „×27-Abweichung“ beim Energiebestand ist in [BALANCING.md](BALANCING.md) analysiert: ein Messzeitpunkt-Artefakt des Sägezahn-Bestands, dazu ein echter Fehler im Automatik-Takt (behoben, Regressionstest).
 
 ## Speicherung (`save/*`)
 
@@ -64,15 +64,40 @@ Abwesenheit wird **mit der vollständigen Simulation** nachgespielt: Produktion,
 - **Versionierte Migrationen.** `SAVE_VERSION` ist derzeit 4. `migrate()` führt die Schritte 1→2→3→4 aus. Danach repariert `revive()` defekte Werte (NaN, negativ, unbekannte IDs) und `validateState()` meldet Probleme.
 - **Export.** Base64-JSON mit Prüfsumme. Ein manipulierter oder beschädigter Import wird abgelehnt.
 
-## Darstellung (`render/world.ts`)
+## Darstellung (`src/render`)
 
-- Three.js mit ACES-Tonemapping und UnrealBloom. Qualitätsstufen low, medium, high und ultra steuern Auflösung, Partikelzahl, Bloom und Instanzen. Bei niedrigen FPS wird die Qualität automatisch gesenkt. Es gibt ein FPS-Limit und einen Energiesparmodus. Ist der Tab verborgen, pausiert das Rendering.
-- **Acht Ebenen**, die mit der Zivilisationsskala überblenden: Maschinen, Industriestadt, Planet, Orbit, Sternsystem mit Dyson-Schwarm, Galaxie, kosmisches Netz und Multiversum-Blasen. Instancing wird für Gebäude, Satelliten und Partikel genutzt. Jedes Zeitalter hat eigene Farbe und Atmosphäre.
-- Ein WebGL-Kontextverlust wird abgefangen, nach der Wiederherstellung wird die Szene neu aufgebaut.
+Die Welt ist eine eigene Render-Engine auf Three.js. Sie zeigt den Spielstand, ist aber nie dessen Quelle: `World` liest zweimal pro Sekunde einen `Snap` (Zeitalter, Gebäudezahlen, Megaprojekt-Stufen, Kolonien, Prestige, Wertrate).
+
+| Datei | Aufgabe |
+|---|---|
+| `kit.ts` | `ModelBuilder`: Teile (Box, Fase, Zylinder, Drehkörper, Torus, Hyperboloid, Rotor …) werden zu **einer** Geometrie mit 6 Materialgruppen verschmolzen (Rumpf, Metall, Glühen, Glas, Akzent, Fenster). Bewegliche Teile tragen `aAnim`/`aPivot`-Attribute und werden im Vertex-Shader animiert (Rotation, Schwingen) – ohne CPU-Kosten je Instanz. Eigene Materialien: PBR mit Panelfugen und Fensterlicht, Glühen mit Puls, Holo-Fresnel. |
+| `models.ts` | 46 prozedurale Bauwerkstypen (Zelle, Hochofen, Raffinerie, Serverfarm, KI-Kern, Fusionsreaktor, Arkologie, Weltraumlift, Werft, Dyson-Kollektor, Quantenrechner, Zeitkristall, Tesserakt, Universenblase …), jeweils in hoher und niedriger Detailstufe. |
+| `field.ts` | `ModelField`: ein `InstancedMesh` je Gebäudetyp, LOD-Wechsel nach Kameradistanz, Einwachs-Animation. **Aggregation:** Bis 10 Gebäude wird jedes gezeigt, darüber wächst die Zahl logarithmisch (`10 + 7·log2(n/10)`, gedeckelt je Qualitätsstufe) und jede Instanz wird größer und heller (`boostFor`). 1 Milliarde Maschinen sehen dadurch deutlich mächtiger aus als 1000, ohne Millionen Objekte zu zeichnen. Layouts: Distrikte, Orbits, Cluster. |
+| `fx.ts` | GPU-Partikel (aufsteigend, Ströme, Orbits – im Shader animiert), Himmels- und Weltraumkuppeln, Terrain mit emissiven Mustern (Adern, Leiterbahnen, Risse), Wasser, Planet mit Stadtlichtern, Atmosphäre, Stern mit Korona, Akkretionsscheibe mit Doppler-Helligkeit, Galaxie, Leuchtlinien, Schockwellen. |
+| `scenes/*.ts` | **12 Ära-Szenen**, je eine eigene `THREE.Scene` mit eigener Beleuchtung, Umgebung (PMREM), Bloom-/Belichtungswerten und Kamerapresets: Genesis, Industrial, Singularity, Planetary (Oberflächen), Orbital, Interstellar, Galactic (Raum), Quantum, Gravity (Schwarzes Loch mit Linseneffekt), Dimensional, Multiverse, Beyond (exotisch). Gebäude früherer Ären bleiben als äußere Ringe sichtbar; Megaprojekte (Orbitalring, Dyson-Schwarm, …) wachsen mit ihren Stufen. |
+| `camera.ts` | `CameraRig`: Orbit mit Trägheit, Pinch/Wheel-Zoom, Zwei-Finger-Pan, Flüge mit Bogen und Easing, Fokus auf Bauwerke (Tippen), Kino-Autopilot, freie Kamera (Dev), Kamerawackeln, Hochformat-Kompensation. |
+| `world.ts` | Renderer, Nachbearbeitung (RenderPass → UnrealBloom → OutputPass → Finish-Shader mit Gravitationslinse, Vignette, Körnung, chromatischer Aberration), Szenenwechsel mit Überblendung bzw. Evolutionsflug, Qualitätspresets, dynamische Auflösung, Kontextverlust. |
+| `preview.ts` | Dev-Werkzeug: eigenständige Drehteller-Vorschau eines Modells (eigener Kontext, wird beim Schließen freigegeben). |
+
+**Qualitätspresets** `eco`, `low`, `medium`, `high`, `ultra`, `cinematic` steuern Pixelverhältnis, Instanz-Obergrenze, Partikel, Schatten, Bloom-Auflösung, Detailstufe und FPS-Ziel. In *Auto* senkt die Engine zuerst die dynamische Auflösung (bis 60 %) und erst danach das Preset; bei stabil hoher Bildrate geht es wieder hoch. Energiesparmodus erzwingt `eco` und 30 FPS. Verborgene Tabs rendern nicht. Messwerte: [`reports/PERFORMANCE.md`](../reports/PERFORMANCE.md).
+
+## Oberfläche (`src/ui`)
+
+- **Layout.** Desktop: Welt im Zentrum, Ressourcenleiste links, Panels als Seitenleiste rechts, Navigationsleiste unten mittig, Welt-Dock rechts. Telefon (Hochformat): kompakte Kopfzeile mit horizontaler Ressourcenleiste, Impuls und Fähigkeiten im Daumenbereich unten rechts, Panels als Bottom-Sheet, Welt-Dock mit drei Knöpfen. Querformat auf Telefonen nutzt das Seitenleisten-Layout. Safe Areas (iOS) werden berücksichtigt.
+- **Icons und Schrift** (`icons.ts`): eine eigene Linien-Icon-Familie als Inline-SVG für Navigation, Aktionen und alle 35 Ressourcen – keine Emoji. Schriften: Exo 2 und JetBrains Mono (SIL OFL), lokal gebündelt und vom Service Worker vorgehalten.
+- **Berater** (`advisor.ts`): Hinweise werden ausschließlich aus dem aktuellen Zustand berechnet – Engpässe mit wirksamstem Erzeuger (gemessene Leistung je Gebäude aus `rates.bOut` geteilt durch Kosten), volle Lager, schwächste Zeitalteranforderung mit Restzeit, die Technologie, die einen fehlenden Erzeuger freischaltet, bezahlbare Forschung, lohnendes Prestige (Gewinn mindestens Verdopplung, Laufzeit > 10 min), ungenutzte Automatik, bereite Megaprojekte und Fähigkeiten. Jeder Hinweis hat eine Begründung und meist eine direkte Aktion. Abschaltbar.
+- **Filmsequenzen** (`sequences.ts`): Letterbox-Karten mit Buchstaben-Animation, Liste der neuen Möglichkeiten und Kameraflug (`World.playEvolution` / `World.flourish`) für Evolution, Forschungsdurchbruch (Schlüsseltechnologien), vollendetes Megaprojekt, erste Kolonie, Prestige-Ebenen, Reality Reset und erste Infinity. Immer überspringbar (Knopf oder Esc), gedrosselt bei Serien (z. B. Auto-Prestige), Einstellung *Voll / Kurz / Aus* – *Aus* gilt ausnahmslos.
+- **Kinomodus** (Taste C oder Welt-Dock): UI ausgeblendet, Letterbox, Kamera-Autopilot. Vollbild über die Fullscreen-API, wo verfügbar (nicht auf dem iPhone).
+- **Animierte Werte:** Ressourcenzähler interpolieren zwischen den 5-Hz-UI-Ticks (Bestand + Netto·Δt, an Kapazität geklemmt).
 
 ## Audio (`audio/engine.ts`)
 
-Die Musik ist generativ und unterscheidet sich je Zeitalter in Tonart, Tempo und Helligkeit. Sie besteht aus Pad, Bass, Arpeggio und Puls mit Look-ahead-Scheduler. Dazu kommen Ambient-Rauschen und Drone sowie Klangeffekte mit Ratenbegrenzung. Es gibt vier Busse (Master, Musik, Effekte, Ambient) mit Reglern, Kompressor und Faltungshall. Der AudioContext entsteht erst bei der ersten Interaktion.
+Vollständig prozedural mit Web Audio – es werden keine Audiodateien verwendet, rechtlich gibt es daher nichts zu lizenzieren.
+
+- **Klanglandschaft je Zeitalter:** Rauschbett (Farbe, Pegel, Bewegung), Drone-Teiltöne, ggf. Netzbrummen und eine Textur aus seltenen Ereignissen (Blasen, Hochofen-Schläge, Datenzirpen, Funkrauschen, Chor-Formanten, Quanten-Pings, Gravitationsdruck, Glocken, Obertonreihe).
+- **Musik in vier Schichten** (Pad/Bass, Arpeggio, Puls, Leitmelodie) mit Look-ahead-Scheduler; die Spielintensität (Zeitalterfortschritt, aktive Fähigkeiten, Evolution bereit) blendet die Schichten ein und aus.
+- **Cues für Sequenzen:** Riser und Impact-Akkord; die normale Musik wird währenddessen abgesenkt.
+- Kaufgeräusche sind bewusst leise und ratenbegrenzt. Busse: Master, Musik, Atmosphäre, Oberfläche, Effekte – mit Kompressor und Faltungshall. Der AudioContext entsteht erst bei der ersten Interaktion (iOS).
 
 ## Erweiterung
 

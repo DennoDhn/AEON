@@ -429,3 +429,9 @@ body.cinematic::after { content: ''; position: fixed; inset: 0; pointer-events: 
 .seq-kicker { text-shadow: 0 0 14px var(--seq), 0 1px 4px #000 !important; filter: brightness(1.35); }
 .tbl td.rn, table td.rn { display: flex; gap: 6px; align-items: center; }
 .logline .lk { color: var(--accent); display: inline-grid; }
+.event-card .choice.primary small { color: rgba(0, 19, 38, 0.78); }
+@media (max-width: 899px) and (min-height: 521px) {
+  /* phone: event card sits above the thumb zone, toasts stay at the top */
+  .event-card { top: auto; bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 104px); }
+  body.drawer-open .event-card { bottom: calc(58vh + var(--tabbar-h) + var(--safe-bottom) + 10px); max-height: calc(42vh - 160px); overflow: auto; }
+}

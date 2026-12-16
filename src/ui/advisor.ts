@@ -13,6 +13,7 @@ import { buildingCost, canAfford, isBuildingUnlocked, type Rates } from '../engi
 import { hasFeature } from '../engine/modifiers';
 import { isLayerUnlocked, prestigeGain } from '../engine/prestige';
 import { availableTechs, canAdvanceEra, eraRequirements, projectsUnlocked, techCost } from '../engine/progression';
+import { TECH_BY_ID } from '../content/techs';
 import { ABILITIES, abilityReady } from '../engine/sim';
 import type { AbilityId, GameState } from '../engine/state';
 import { fmt, fmtTime } from './dom';
@@ -53,6 +54,18 @@ export function bestProducer(s: GameState, rates: Rates, r: string): { b: Buildi
     if (!best || score > best.score) best = { b, score, affordable, perUnit };
   }
   return best ? { b: best.b, affordable: best.affordable, perUnit: best.perUnit } : null;
+}
+
+/** the technology that unlocks the first producer of r (if r has no unlocked producer yet) */
+export function unlockTechFor(s: GameState, r: string): { tech: string; name: string; building: string; affordable: boolean } | null {
+  for (const b of BUILDINGS) {
+    if (!(r in b.prod) || isBuildingUnlocked(s, b) || b.era > s.era || !b.requires || s.techs[b.requires]) continue;
+    const t = TECH_BY_ID[b.requires];
+    if (!t) continue;
+    const avail = availableTechs(s).some((x) => x.id === t.id);
+    return { tech: t.id, name: t.name, building: b.name, affordable: avail && canAfford(s, techCost(s, t)) };
+  }
+  return null;
 }
 
 export function advise(s: GameState, rates: Rates): Hint[] {
@@ -99,12 +112,13 @@ export function advise(s: GameState, rates: Rates): Hint[] {
       const net = rates.net[worst] ?? Big.ZERO;
       const eta = net.gt(0) ? a.sub(s.res[worst] ?? Big.ZERO).div(net).toNumber() : Infinity;
       const bp = bestProducer(s, rates, worst);
+      const ut = bp ? null : unlockTechFor(s, worst);
       const stalled = !net.gt(0);
       out.push({ id: 'goal', prio: stalled ? 1.5 : 3, kind: 'goal', res: worst, title: `Ziel ${ERAS[s.era]!.name}: ${name(worst)} ${fmt(s.res[worst] ?? Big.ZERO)} / ${fmt(a)}`,
         why: stalled
-          ? `${name(worst)} wächst derzeit nicht (Netto ${fmt(net)}/s)${(rates.prod[worst] ?? Big.ZERO).isZero() ? ' – es gibt noch keinen Erzeuger' : ' – der Verbrauch frisst die Produktion auf'}.${bp ? ` Baue ${bp.b.name}.` : ''}`
+          ? `${name(worst)} wächst derzeit nicht (Netto ${fmt(net)}/s)${(rates.prod[worst] ?? Big.ZERO).isZero() ? ' – es gibt noch keinen Erzeuger' : ' – der Verbrauch frisst die Produktion auf'}.${bp ? ` Baue ${bp.b.name}.` : ut ? ` Erforsche „${ut.name}“ – das schaltet ${ut.building} frei${ut.affordable ? ' (jetzt bezahlbar)' : ''}.` : ''}`
           : `Bei aktuellem Tempo noch ~${fmtTime(eta)}. ${bp ? `Stärkster Hebel: ${bp.b.name}${bp.perUnit ? ` (+${fmt(bp.perUnit)}/s je Stück)` : ''}.` : ''}`,
-        action: bp ? { label: `${bp.b.name} bauen`, run: `buy:${bp.b.id}` } : undefined });
+        action: bp ? { label: `${bp.b.name} bauen`, run: `buy:${bp.b.id}` } : ut ? { label: 'Forschung öffnen', run: 'research' } : undefined });
     }
   }
 

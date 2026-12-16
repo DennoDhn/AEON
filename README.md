@@ -4,6 +4,10 @@
 
 AEON ist ein kosmisches Incremental-Game. Es beginnt mit einem einzelnen Energiefunken und führt über zwölf Zeitalter bis jenseits der Unendlichkeit. Das Spiel läuft vollständig im Browser, ist als PWA offline spielbar und kommt ohne Werbung, Mikrotransaktionen oder Energiesperren aus.
 
+**Version 0.2 „Cinematic Evolution“:** eigene 3D-Engine mit zwölf unterschiedlichen Welten, prozeduralen animierten Bauwerken, Filmsequenzen, Kinomodus, Berater, neuer Oberfläche und dynamischer Musik.
+
+Online spielen: <https://dennodhn.github.io/AEON/> (GitHub Pages, siehe [Veröffentlichung](#veröffentlichung-github-pages)).
+
 ## Schnellstart
 
 ```bash
@@ -22,6 +26,9 @@ npm run e2e        # Playwright-E2E gegen den Produktionsbuild (vorher npm run b
 npm run balance    # Headless-Balancing-Simulator → reports/balance-report.md
 npm run balance -- quick          # kurze Matrix
 npm run balance -- active 7d      # ein Spielertyp, ein Zeitraum
+npx tsx tools/balance.ts --offline  # Online-gegen-Offline-Vergleich
+node tools/shots.mjs out phone,tablet,desktop 1-12 high   # Screenshots aller Ären
+node tools/perf.mjs endgame       # Render-Leistungsmatrix → reports/PERFORMANCE.md
 ```
 
 Für die E2E-Tests muss Playwright mit Chromium verfügbar sein. `tools/pw.mjs` findet auch eine global installierte Version.
@@ -41,14 +48,18 @@ Für die E2E-Tests muss Playwright mit Chromium verfügbar sein. `tools/pw.mjs` 
 | Ereignisse | 19, mit Entscheidungen |
 | Expeditionen | prozedurale Sternkarte, Kolonisierung, Artefakte |
 | Automatisierung | Autokäufer (smart, Reserve, Zielschutz), Auto-Forschung, Auto-Zeitalter, Auto-Prestige und ein visueller Regel-Editor (WENN … UND/ODER … DANN … BIS Reserve) |
+| 3D-Welt | 12 Ära-Szenen, 46 prozedurale Bauwerkstypen mit beweglichen Teilen, Instancing + LOD, Megaprojekte sichtbar, 6 Qualitätspresets |
+| Inszenierung | Filmsequenzen (Evolution, Durchbruch, Megaprojekt, Kolonie, Prestige, Reality, Infinity), Kinomodus, Klanglandschaft je Zeitalter, dynamische Musik |
 
 ## Bedienung in Kürze
 
 - **Bauen:** Kaufmengen ×1/10/100/1000/MAX/eigene Zahl. Jede Karte zeigt Ertrag, Effizienz und Engpässe und hat einen Pause-Schalter.
-- **Impuls:** Tippen auf die Welt erzeugt aktive Produktion. Fähigkeiten (Überladung, Zeitsprung, …) haben Abklingzeiten.
+- **Impuls:** Der runde Knopf (Telefon: unten rechts im Daumenbereich, Leertaste am Desktop) erzeugt aktive Produktion. Fähigkeiten (Overdrive, Erkenntnisschub, Zeitsprung) haben Abklingzeiten.
+- **Welt:** Ziehen dreht, zwei Finger oder Mausrad zoomen, Tippen auf ein Bauwerk fokussiert es. Das Welt-Dock öffnet die Ansichten aller erreichten Zeitalter, Kamerapresets, den Kinomodus (Taste C) und Vollbild.
+- **Berater:** Das Band oben zeigt den wichtigsten Hinweis aus deinem Spielstand (Engpass, volles Lager, nächstes Ziel mit Restzeit, lohnende Forschung, Prestige …). Antippen zeigt alle Hinweise mit Begründung und direkter Aktion (Taste A).
 - **Prestige:** Jede Ebene zeigt vor dem Zurücksetzen, was verloren geht und was bleibt. Vor jedem Prestige wird automatisch ein Wiederherstellungspunkt angelegt.
-- **Einstellungen:** Notation (kompakt, wissenschaftlich, Ingenieur, Buchstaben), Grafikqualität, FPS-Limit, Energiesparmodus, vier Lautstärkeregler, Spielstände, Export/Import.
-- **Entwicklerwerkzeuge:** Unter *Einstellungen → Über* siebenmal auf die Versionsnummer tippen. Jede Aktion legt vorher einen Wiederherstellungspunkt an und markiert den Spielstand dauerhaft als **TEST**. Es gibt einen eigenen Test-Slot.
+- **Einstellungen:** Notation (kompakt, wissenschaftlich, Ingenieur, Buchstaben), Grafikqualität (Auto, Eco … Kino), Auflösung, FPS-Limit, Energiesparmodus, Filmsequenzen (Voll/Kurz/Aus), Berater, Lautstärkeregler, Spielstände, Export/Import.
+- **Entwicklerwerkzeuge:** Unter *Einstellungen → Über* siebenmal auf die Versionsnummer tippen. Jede Spielstand-Aktion legt vorher einen Wiederherstellungspunkt an und markiert den Spielstand dauerhaft als **TEST**. Es gibt einen eigenen Test-Slot. Die Bereiche *Grafik & Welt* und *Sequenzen & Audio* wirken nur auf Darstellung und Ton und lassen den Spielstand unverändert.
 
 ## Projektstruktur
 
@@ -58,14 +69,15 @@ src/content     datengetriebene Inhalte (Ressourcen, Zeitalter, Gebäude, Techs,
 src/engine      Simulation ohne Grafik: Ökonomie, Fortschritt, Prestige, Automatisierung, Offline
 src/save        Serialisierung, Migrationen, Validierung, IndexedDB-Speicher
 src/balance     Spieler-Bots für den Balancing-Simulator
-src/render      Three.js-Welt (8 Ebenen, Bloom, Instancing, LOD)
-src/audio       generative Web-Audio-Musik und Klangeffekte
-src/ui          mobile-first Oberfläche (Panels, Modale, Regel-Editor, Dev-Menü)
+src/render      3D-Engine: Modellbaukasten, 46 Bauwerke, Felder/LOD, Effekte, 12 Ära-Szenen, Kamera
+src/audio       prozedurale Klanglandschaften, Schichtmusik, Sequenz-Cues
+src/ui          Oberfläche (Panels, Berater, Sequenzen, Icons, Regel-Editor, Dev-Menü)
 src/workers     Web Worker (Offline-Simulation, Testprofile)
 src/dev         reine Hilfsfunktionen der Entwicklerwerkzeuge und Testprofile
 tests           vitest
-tools           E2E, Balancing, Icons, Schnellchecks
+tools           E2E, Balancing, Screenshots, Leistungsmatrix, Icons
 docs            Architektur, Status, Balancing
+reports         Balancing-, Leistungs- und visuelle QA-Berichte
 ```
 
 Weitere Dokumentation:
@@ -73,3 +85,11 @@ Weitere Dokumentation:
 - [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md): Aufbau, Datenfluss, Zahlenmodell und Erweiterung.
 - [docs/BALANCING.md](docs/BALANCING.md): Wirtschaftsmodell, Stellschrauben und Simulatorergebnisse.
 - [docs/STATUS.md](docs/STATUS.md): was fertig ist, was fehlt und bekannte Einschränkungen.
+
+## Veröffentlichung (GitHub Pages)
+
+`.github/workflows/pages.yml` baut bei jedem Push auf `main` (Typprüfung, Unit-Tests, Build) und veröffentlicht `dist/` über GitHub Actions. Der Build nutzt relative Pfade (`base: './'`), Service Worker und Manifest liegen im selben Verzeichnis – die Seite funktioniert daher unter `https://<user>.github.io/<repo>/` ohne Anpassung. Der Service Worker verwendet je Build einen neuen Cache-Namen, so dass nach einem Update keine veralteten Dateien ausgeliefert werden.
+
+Einmalige Einstellung im Repository: *Settings → Pages → Build and deployment → Source: **GitHub Actions***.
+
+Lizenzen von Drittinhalten: Three.js (MIT), Exo 2 und JetBrains Mono (SIL Open Font License 1.1, über `@fontsource-variable`). Audio ist vollständig prozedural erzeugt; es werden keine Audiodateien verwendet.
