@@ -698,6 +698,6 @@ export function buildModel(kind: string, detail = 1): THREE.BufferGeometry {
   const b = new ModelBuilder(detail);
   (MODELS[kind] ?? MODELS.core!)(b);
   if (detail >= 0.5 && !OWN_STAGES.has(kind)) { if (GROUND.has(kind)) siteUpgrades(b); else orbitalUpgrades(b); }
-  return b.build();
+  return b.build(true);
 }
 

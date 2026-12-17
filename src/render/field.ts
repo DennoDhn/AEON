@@ -56,6 +56,13 @@ export function boostFor(n: number): number {
 /** seconds a new structure takes to rise out of its scaffold */
 export const BUILD_TIME = 3.2;
 
+/** draw only the parts up to stage k (0..5; 6 = all, incl. the construction scaffold) */
+function applyCut(g: THREE.BufferGeometry, k: number): void {
+  const cuts = g.userData.stageCut as number[][] | undefined;
+  if (!cuts) return;
+  g.groups.forEach((gr, i) => { const c = cuts[i]; if (c) gr.count = c[k]!; });
+}
+
 /** a per-mesh view of a cached model geometry with its own per-instance attribute (level, construction) */
 function instancedView(src: THREE.BufferGeometry, n: number): { g: THREE.BufferGeometry; inst: THREE.InstancedBufferAttribute } {
   const g = new THREE.BufferGeometry();
@@ -63,6 +70,7 @@ function instancedView(src: THREE.BufferGeometry, n: number): { g: THREE.BufferG
   for (const gr of src.groups) g.addGroup(gr.start, gr.count, gr.materialIndex);
   g.boundingBox = src.boundingBox;
   g.boundingSphere = src.boundingSphere;
+  g.userData.stageCut = src.userData.stageCut;
   const inst = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2);
   inst.setUsage(THREE.DynamicDrawUsage);
   g.setAttribute('aInst', inst);
@@ -77,6 +85,8 @@ interface Entry {
   loInst: THREE.InstancedBufferAttribute | null;
   /** modernisation level of this building group (visible upgrade parts) */
   level: number;
+  /** stage prefix currently drawn (see applyCut), -1 = not yet applied */
+  cut: number;
   shown: number;
   boost: number;
   born: Float32Array;
@@ -134,7 +144,7 @@ export class ModelField {
       for (let i = 0; i < n; i++) lo.setColorAt(i, WHITE);
       this.group.add(lo);
     }
-    this.entries.push({ t, hi, lo, hiInst: hv.inst, loInst: lv?.inst ?? null, level: 0, shown: 0, boost: 1, born: new Float32Array(n).fill(-99), dirty: true, farMask: new Uint8Array(n), op: '1,1,1' });
+    this.entries.push({ t, hi, lo, hiInst: hv.inst, loInst: lv?.inst ?? null, level: 0, cut: -1, shown: 0, boost: 1, born: new Float32Array(n).fill(-99), dirty: true, farMask: new Uint8Array(n), op: '1,1,1' });
   }
 
   setCounts(counts: Record<string, number>, instant = false): void {
@@ -230,6 +240,8 @@ export class ModelField {
         }
       }
       for (let i = 0; i < e.shown; i++) if (this.time - e.born[i]! < BUILD_TIME) { animating = true; break; }
+      const k = animating ? 6 : Math.max(0, Math.min(5, Math.floor(e.level)));
+      if (k !== e.cut) { e.cut = k; applyCut(e.hi.geometry, k); if (e.lo) applyCut(e.lo.geometry, k); }
       if (!e.dirty && !animating) continue;
       e.dirty = false;
       let nh = 0, nl = 0;

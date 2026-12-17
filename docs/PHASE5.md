@@ -85,11 +85,28 @@ Telefon-Emulation 390×844 mit Touch, SwiftShader. Beide Läufe dauern 60 min Ec
 | 2 Grafik (Teilumfang) | Ankunftskamera rahmt den größten Anlagenbezirk; simulationsgetriebener Verkehr (Lastdrohnen, Shuttles, Feldgleiter; Routen nur für eingeschaltete Gruppen mit Ausstoß, Dichte aus dem echten Fluss); Bauphasen; **sichtbare Modernisierungsstufen 1–5 an allen Modellen** (gemeinsame Ausbauteile für Boden- und Raumanlagen, eigene Teile an 5 Raummodellen); Neon-Reduktion in Zeitalter 1, 2, 6, 8, 11 | Bildschirmfotos aller 12 Zeitalter (vorher/nachher), Modellbetrachter |
 | 4 Artefakte 2.0 | 50 neue Artefakte + 12 bisherige = 62 Katalogeinträge in 7 Seltenheiten, dazu prozedurale Einzelstücke; Effekte: Ressourcen, global, Kosten, Erkundungstempo, Frontier, Expeditionen, **Ausstellung an einem Standort**, **aktive Fähigkeiten mit Abklingzeit**; Inventar, Katalog mit Fundhinweisen, Fundgeschichte; Rekonstruktion aus Fragmenten (Duplikate); Fundsequenz ab Episch; Geheimnisse; physisches Archiv (Pavillon) in der Welt; Deckel je Effektart, keine Kaskaden | `tests/relics.test.ts` (17), Spielstand v7 mit verlustfreier Migration |
 | 5 Frontier 2.0 (Kern) | Kommando-Doktrin (Energieverteilung, Zielpriorität, Rückzugsschwelle, Fähigkeiten Fokusfeuer/Barriere/Ausweichen mit Abklingzeit, Automatik); **Live-Befehle während des Gefechts** (deterministisch neu simuliert, offline-fähig); 4 Kommandanten; 4 Fraktionen mit Taktiken; Flaggschiff alle 5 Sektoren; Drohnenpatrouillen ab Zeitalter 3; Überfälle | `tests/frontier.test.ts`; E2E „Frontier 2.0 (Desktop) …“ |
+| 13 Leistung | Ausbau- und Gerüstteile werden nur gezeichnet, wenn sie sichtbar sind (Teile je Materialgruppe nach Stufe sortiert, gezeichnet wird nur der nötige Anfang); das Baugerüst hängt nur noch an Gebäudemodellen statt an jeder Dekoration; Szenenwechsel geben Materialien, Texturen, Instanz-Puffer, Schattenkarten und die Umgebungs-Rendertextur frei; Notfall-Kopie des Spielstands beim Schließen/Verstecken der Seite | `tools/perf.mjs endgame` → [PERFORMANCE.md](../reports/PERFORMANCE.md); E2E „Speicher: drei Runden durch alle 12 Zeitalter …“ (Geometrien/Texturen/Shader konstant), „Neuladen direkt nach einer Aktion …“ |
 | 14 Balancing | Bot-Vergleich mit/ohne Artefakte (6 Seeds × 4 Spielertypen), Dämpfung der Wirtschaftseffekte; Spielstände v1–v6 laden weiter | [BALANCING.md](BALANCING.md#phase-v-artefakte-und-frontier-20-05) |
 
 **Nicht** in 0.5.0 enthalten, obwohl in Abschnitt 2 der Vorgabe genannt: eine Einzelüberarbeitung aller
 46 Gebäudemodelle (Silhouette, Mechanik je Modell). 0.5 bringt Stufen, Bauphasen und Verkehr für alle
 Modelle, die Grundformen der Bodenanlagen sind aber die aus 0.4.
+
+**Render-Last 0.4 → 0.5** (Profil „endgame“, 1280×720, alle 12 Zeitalter, SwiftShader; Höchstwerte je Preset,
+Dreiecke inkl. Schattenpässe):
+
+| Preset | Draw Calls 0.4 → 0.5 | Dreiecke 0.4 → 0.5 |
+|---|---|---|
+| eco | 92 → 70 | 123 k → 115 k |
+| medium | 116 → 90 | 267 k → 168 k |
+| high | 119 → 99 | 375 k → 356 k |
+| cinematic | 135 → 133 | 577 k → 934 k |
+
+Ausreißer ist *Cinematic* in Zeitalter 4 (Megastadt Ysmir): Die Gebäude haben dort mit Modernisierungsstufen
+bis zu 2 328 statt 856 Dreiecke je Modell, dazu Schatten. Die anderen Presets liegen auf oder unter 0.4.
+Eine erste Messung vor der Korrektur zeigte, dass das Baugerüst (240 Dreiecke) an *jedem* Modell hing, auch an
+Kristallflora und Dyson-Paneelen (24 → 264 bzw. 60 → 300 Dreiecke je Instanz); das ist behoben.
+FPS auf echten Geräten wurden **nicht** gemessen (keine Hardware verfügbar).
 
 ### 0.6.0 und später (bewusst nicht in 0.5.0)
 

@@ -39,7 +39,7 @@ const AXIS = { y: 1, x: 2, z: 3 } as const;
 
 /** Collects parts and bakes them into one grouped, animated geometry. */
 export class ModelBuilder {
-  private parts: { slot: number; g: THREE.BufferGeometry }[] = [];
+  private parts: { slot: number; g: THREE.BufferGeometry; stage: number }[] = [];
   constructor(public detail = 1) {}
 
   /** segments scaled by detail level (LOD) */
@@ -77,7 +77,7 @@ export class ModelBuilder {
     g.setAttribute('aAnim', new THREE.BufferAttribute(a, 4));
     g.setAttribute('aPivot', new THREE.BufferAttribute(pv, 3));
     g.setAttribute('aStage', new THREE.BufferAttribute(new Float32Array(n).fill(stage), 1));
-    this.parts.push({ slot: SLOT[slot], g });
+    this.parts.push({ slot: SLOT[slot], g, stage });
     return this;
   }
 
@@ -116,24 +116,38 @@ export class ModelBuilder {
     this.add('glow', G.box(0.1, 0.1, 0.1), { p: [mx, top + 0.15, mz] }, undefined, -1);
   }
 
-  build(): THREE.BufferGeometry {
+  /** @param scaffold add the construction scaffold (only building models are ever under construction) */
+  build(scaffold = false): THREE.BufferGeometry {
     // the model's own bounds (footprint, label height) exclude the temporary scaffold
     const own = new THREE.Box3();
     for (const p of this.parts) { p.g.computeBoundingBox(); own.union(p.g.boundingBox!); }
-    this.scaffold();
-    this.parts.sort((a, b) => a.slot - b.slot);
+    if (scaffold) this.scaffold();
+    // within a material group: base parts, then upgrade stages 1..5, then the scaffold – so a mesh
+    // can draw only the prefix it needs (stageCut) instead of collapsing hidden parts in the shader
+    const order = (st: number) => (st < 0 ? 6 : st);
+    this.parts.sort((a, b) => a.slot - b.slot || order(a.stage) - order(b.stage));
     const merged = mergeGeometries(this.parts.map((p) => p.g), false);
     if (!merged) throw new Error('model merge failed');
     merged.clearGroups();
+    const cuts: number[][] = [];
     let start = 0;
     let i = 0;
     while (i < this.parts.length) {
       const slot = this.parts[i]!.slot;
       let count = 0;
-      while (i < this.parts.length && this.parts[i]!.slot === slot) { count += this.parts[i]!.g.getAttribute('position').count; i++; }
+      const cut = [0, 0, 0, 0, 0, 0, 0];
+      while (i < this.parts.length && this.parts[i]!.slot === slot) {
+        const p = this.parts[i]!;
+        count += p.g.getAttribute('position').count;
+        for (let k = order(p.stage); k <= 6; k++) cut[k] = count;
+        i++;
+      }
       merged.addGroup(start, count, slot);
+      cuts.push(cut);
       start += count;
     }
+    /** per group: vertices to draw up to stage k (index 0..5), index 6 = everything incl. scaffold */
+    merged.userData.stageCut = cuts;
     for (const p of this.parts) p.g.dispose();
     this.parts = [];
     merged.computeBoundingSphere();

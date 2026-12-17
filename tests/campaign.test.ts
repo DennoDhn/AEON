@@ -85,9 +85,9 @@ describe('missions that need a research first', () => {
     expect(req.length).toBeGreaterThan(0);
     // without its prerequisite the chain starts at the first missing requirement
     expect(nextTechStep(s, 't_autobuild')).not.toBe('t_autobuild');
-    for (const r of req) s.techs[r] = true;
+    for (const r of req) s.techs[r] = 1;
     expect(nextTechStep(s, 't_autobuild')).toBe('t_autobuild');
-    s.techs.t_autobuild = true;
+    s.techs.t_autobuild = 1;
     expect(nextTechStep(s, 't_autobuild')).toBeNull();
   });
   it('every mission that points at a gated panel names its research', () => {
