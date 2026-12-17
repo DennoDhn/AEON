@@ -192,13 +192,13 @@ export class InterstellarScene extends EraScene {
 
   protected build(ctx: Ctx): void {
     this.bloom = { strength: 0.63, radius: 0.6, threshold: 0.86 };
-    this.scene.add(spaceDome(ctx.u, { c1: '#3a1060', c2: '#ff4aa0', c3: '#ff8af0', density: 1.1, band: 1.0 }, ctx.detail));
+    this.scene.add(spaceDome(ctx.u, { c1: '#24123e', c2: '#7a3e6e', c3: '#c8a6c4', density: 0.8, band: 1.0 }, ctx.detail));
     this.environment('#201030', '#6a3a8a', '#080410', '#ffe0c0', 0.8);
     this.scene.add(new THREE.AmbientLight('#2a1a3a', 0.7));
     this.scene.add(new THREE.PointLight('#ffe8c8', 4, 0, 0));
     const star = new Star(ctx.u, 10, '#ffb070', ctx.detail);
     this.scene.add(star.group);
-    this.materials({ hull: '#b8b0c8', metal: '#7a7090', glow: '#ff8af0', glass: '#c0a0ff', accent: '#b16dff', windows: '#ffd0f0', rough: 0.4 });
+    this.materials({ hull: '#b8b0c8', metal: '#7a7090', glow: '#e0b8e4', glass: '#b8a8e0', accent: '#9a7ac8', windows: '#ffe0d0', rough: 0.4 });
     const orbitPts: THREE.Vector3[] = [];
     const stationGeo = new ModelBuilder(0.6);
     stationGeo.add('hull', G.torus(1.0, 0.12, 6, 24), { r: [Math.PI / 2, 0, 0] }, { axis: 'y', speed: 0.5 });

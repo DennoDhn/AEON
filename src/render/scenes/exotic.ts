@@ -33,17 +33,17 @@ export class QuantumScene extends EraScene {
 
   protected build(ctx: Ctx): void {
     this.bloom = { strength: 0.7, radius: 0.6, threshold: 0.86 };
-    this.scene.add(spaceDome(ctx.u, { c1: '#2a0a40', c2: '#ff3a7a', c3: '#c58bff', density: 0.55, band: 0.4, stars: 0.6 }, ctx.detail));
+    this.scene.add(spaceDome(ctx.u, { c1: '#1c0c30', c2: '#6a2e58', c3: '#a690d0', density: 0.45, band: 0.4, stars: 0.8 }, ctx.detail));
     this.scene.fog = new THREE.FogExp2(new THREE.Color('#12061e'), 0.0042);
-    this.environment('#2a1040', '#8a3aa0', '#08020c', '#ffc0f0', 0.9);
+    this.environment('#221034', '#5a3a78', '#08020c', '#f0d0e8', 0.9);
     this.scene.add(new THREE.HemisphereLight('#a06ad0', '#100418', 0.6));
     const key = new THREE.DirectionalLight('#ffd0f0', 1.4);
     key.position.set(40, 80, 30);
     this.scene.add(key);
-    this.materials({ hull: '#2a2236', metal: '#e0b060', glow: '#c58bff', glass: '#d0a0ff', accent: '#ff5d8f', windows: '#e0b0ff', rough: 0.3 });
+    this.materials({ hull: '#2a2236', metal: '#e0b060', glow: '#b49ae0', glass: '#c0a8e8', accent: '#d48a9e', windows: '#e8c8f0', rough: 0.3 });
     // interference floor: three moving wave sources over a fine grid
     this.floorMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: ctx.u.uTime, uAmp: { value: 0.5 }, uC1: { value: new THREE.Color('#c58bff') }, uC2: { value: new THREE.Color('#ff5d8f') } },
+      uniforms: { uTime: ctx.u.uTime, uAmp: { value: 0.5 }, uC1: { value: new THREE.Color('#b49ae0') }, uC2: { value: new THREE.Color('#d48a9e') } },
       vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: /* glsl */ `uniform float uTime; uniform float uAmp; uniform vec3 uC1; uniform vec3 uC2; varying vec2 vP;
         void main(){
@@ -53,7 +53,7 @@ export class QuantumScene extends EraScene {
           vec2 g = abs(fract(vP / 4.0) - 0.5);
           float grid = 1.0 - smoothstep(0.0, 0.03, min(g.x, g.y));
           float fade = 1.0 - smoothstep(40.0, 175.0, length(vP));
-          vec3 c = mix(uC1, uC2, w * 0.5 + 0.5) * (pow(max(w, 0.0), 3.0) * 1.6 * uAmp + grid * 0.18) * fade;
+          vec3 c = (mix(uC1, uC2, w * 0.5 + 0.5) * (pow(max(w, 0.0), 3.0) * 0.6 * uAmp + grid * 0.1) + vec3(0.016, 0.012, 0.026)) * fade;
           gl_FragColor = vec4(c, 1.0);
         }`,
       toneMapped: false,
@@ -90,7 +90,7 @@ export class QuantumScene extends EraScene {
     this.ids = BUILDINGS_BY_ERA[8]!.map((b) => b.id);
     this.f = this.field(ctx.cap, 80);
     for (const t of districtLayout(types(8, 1.0).map((x) => ({ ...x, scale: x.kind === 'ring' ? 0.7 : 1.05 })), { rMin: 16, rMax: 95, cap: ctx.cap, seed: 88, height: () => 0, placed: [{ x: 0, z: 0, rad: 10 }] })) this.f.add(t);
-    this.links = new Streams(ctx.u, { color: '#ff5d8f', color2: '#c58bff', size: 0.45, perPath: 2, speed: 1.4, arc: 0.4 });
+    this.links = new Streams(ctx.u, { color: '#d48a9e', color2: '#b49ae0', size: 0.45, perPath: 2, speed: 1.4, arc: 0.4 });
     this.scene.add(this.links.points);
     this.shock = new Shockwave('#c58bff', 110);
     this.shock.mesh.position.y = 0.3;
@@ -345,12 +345,13 @@ export class MultiverseScene extends EraScene {
   private seeds!: Streams;
 
   protected build(ctx: Ctx): void {
-    this.bloom = { strength: 0.63, radius: 0.7, threshold: 0.86 };
-    this.scene.add(spaceDome(ctx.u, { c1: '#3a0a30', c2: '#ffa6f2', c3: '#fff3b0', density: 0.8, band: 0.3, stars: 0.5 }, ctx.detail));
-    this.environment('#301028', '#a05a90', '#0a040a', '#fff3b0', 1);
+    this.bloom = { strength: 0.5, radius: 0.65, threshold: 0.9 };
+    this.exposure = 0.82;
+    this.scene.add(spaceDome(ctx.u, { c1: '#26101f', c2: '#8a6080', c3: '#efe0b4', density: 0.55, band: 0.3, stars: 0.7 }, ctx.detail));
+    this.environment('#281420', '#7a5a70', '#0a040a', '#fff3b0', 1);
     this.scene.add(new THREE.AmbientLight('#3a1a30', 0.9));
     this.scene.add(new THREE.PointLight('#fff3b0', 4, 0, 0));
-    this.materials({ hull: '#3a2a38', metal: '#d0b0c8', glow: '#fff3b0', glass: '#ffa6f2', accent: '#ffd6a0', windows: '#fff0d0', rough: 0.3 });
+    this.materials({ hull: '#3a2a38', metal: '#d0b0c8', glow: '#fff3b0', glass: '#d8bcd0', accent: '#ffd6a0', windows: '#fff0d0', rough: 0.3 });
     // bubble universes: a glass shell around a tiny spiral of light
     const bb = new ModelBuilder(ctx.detail);
     bb.add('glass', G.sphere(1, 28, 18));
@@ -380,7 +381,7 @@ export class MultiverseScene extends EraScene {
     this.f = this.field(ctx.cap, 90);
     const anchors = [0, 1, 2, 3, 4, 5, 6].map((i) => new THREE.Vector3(Math.cos(i * 0.9) * 34, Math.sin(i * 1.7) * 8, Math.sin(i * 0.9) * 34));
     for (const t of clusterLayout(types(11, 1.2), anchors, { spread: 7, cap: ctx.cap, seed: 1111, flatY: 0.6 })) this.f.add(t);
-    this.seeds = new Streams(ctx.u, { color: '#fff3b0', color2: '#ffa6f2', size: 0.8, perPath: 6, speed: 0.08, arc: 0.15 });
+    this.seeds = new Streams(ctx.u, { color: '#fff3b0', color2: '#d8bcd0', size: 0.8, perPath: 6, speed: 0.08, arc: 0.15 });
     this.scene.add(this.seeds.points);
     this.shock = new Shockwave('#ffa6f2', 180);
     this.scene.add(this.shock.mesh);
@@ -411,7 +412,7 @@ export class MultiverseScene extends EraScene {
         if (best >= 0) pts.push(this.bubblePos[i]!.p, this.bubblePos[best]!.p);
         if (i < 12) pts.push(this.bubblePos[i]!.p, new THREE.Vector3());
       }
-      this.filaments = glowLines(pts, '#ffa6f2', 0.22);
+      this.filaments = glowLines(pts, '#c8a4bc', 0.18);
       this.scene.add(this.filaments);
       this.seeds.setPaths(this.bubblePos.slice(0, Math.min(n, 30)).map((b) => [new THREE.Vector3(), b.p.clone()] as [THREE.Vector3, THREE.Vector3]), this.ctx.particles);
     }
