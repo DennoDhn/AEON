@@ -11,7 +11,7 @@ import type { GameState } from './state';
 
 export const RELIC_MAX_LV = 3;
 /** caps of the summed bonuses (percent) – no multiplier cascades */
-export const CAPS = { prodRes: 100, all: 50, cost: 25, scan: 60, frontier: 100, exp: 100 } as const;
+export const CAPS = { prodRes: 100, all: 50, cost: 25, scan: 40, frontier: 100, exp: 100 } as const;
 
 // ------------------------------------------------------------------ procedural finds
 
@@ -57,10 +57,21 @@ export const isLegacy = (id: string): boolean => id in LEGACY_RARITY;
 
 // ------------------------------------------------------------------ scaling
 
+/**
+ * Economy effects (production, global, cost, scan speed) are damped so that the collection
+ * keeps the pre-0.5 progression curve (bot comparison in docs/BALANCING.md).
+ */
+export const ECON_SCALE = 0.6;
+
 /** reconstruction: +50 % effect per level, abilities recharge 15 % faster per level */
 export function scaled(fx: RelicFx, lv: number): RelicFx {
   const m = 1 + 0.5 * lv;
   switch (fx.k) {
+    case 'prod':
+    case 'all':
+    case 'cost':
+    case 'scan':
+      return { ...fx, pct: Math.max(1, Math.round(fx.pct * m * ECON_SCALE)) } as RelicFx;
     case 'ability':
       return { ...fx, cd: Math.round(fx.cd * (1 - 0.15 * lv)), v: fx.v === undefined ? undefined : Math.round(fx.v * (1 + 0.25 * lv)) };
     default:

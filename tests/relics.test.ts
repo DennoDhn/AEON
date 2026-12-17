@@ -3,7 +3,7 @@ import { Big } from '../src/core/bignum';
 import { RARITIES, RELICS } from '../src/content/relics';
 import { ARTIFACTS } from '../src/engine/artifacts';
 import { getMods, markDirty } from '../src/engine/modifiers';
-import { CAPS, procRelic, relicDef, relicTotals, siteRelicPct } from '../src/engine/relicfx';
+import { CAPS, ECON_SCALE, procRelic, relicDef, relicTotals, siteRelicPct } from '../src/engine/relicfx';
 import {
   abilityOf, canReconstruct, checkSecrets, display, DRY_PITY, pool, RARITY_PITY, reconstruct, rollFind, useAbility,
 } from '../src/engine/relics';
@@ -112,7 +112,7 @@ describe('Artefakte 2.0 – effects', () => {
     const before = getMods(s).prod.get('res:energy') ?? 0;
     s.relics.owned.r_spark_jar = { lv: 0, found: 0, where: '' };
     markDirty(s);
-    expect((getMods(s).prod.get('res:energy') ?? 0) - before).toBeCloseTo(Math.log10(1.08), 6);
+    expect((getMods(s).prod.get('res:energy') ?? 0) - before).toBeCloseTo(Math.log10(1 + Math.round(8 * ECON_SCALE) / 100), 6);
   });
   it('a displayed artefact raises that site\'s production only', () => {
     const s = createState(13, 0);
@@ -137,7 +137,7 @@ describe('Artefakte 2.0 – effects', () => {
     s.relics.frags = 100;
     expect(reconstruct(s, 'r_spark_jar')).toBe(true);
     expect(s.relics.owned.r_spark_jar!.lv).toBe(1);
-    expect(relicTotals(s).prod.energy).toBe(12);
+    expect(relicTotals(s).prod.energy).toBe(Math.round(8 * 1.5 * ECON_SCALE));
     reconstruct(s, 'r_spark_jar'); reconstruct(s, 'r_spark_jar');
     expect(reconstruct(s, 'r_spark_jar')).toBe(false); // max 3
   });
