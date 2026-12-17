@@ -29,7 +29,7 @@ import { advise, type Hint } from './advisor';
 import { fmt, fmtCount, fmtRate, fmtTime, h, resName, setText } from './dom';
 import { ico, resGlyph } from './icons';
 import { modal } from './modal';
-import type { Panel } from './panel';
+import { simpleUi, type Panel } from './panel';
 import { prefs, savePrefs } from './prefs';
 import { evolutionDef, Sequences } from './sequences';
 import { BuildPanel } from './panels/build';
@@ -511,8 +511,14 @@ export class App {
 
   // ------------------------------------------------------------ update loop
 
+  /** body class for the beginner/expert view (CSS hides .x-only) */
+  applyUiMode(): void {
+    document.body.classList.toggle('ui-simple', simpleUi(this.game.state));
+  }
+
   update(): void {
     const s = this.game.state;
+    this.applyUiMode();
     const rates = this.game.rates;
     // era badge
     const era = ERAS[s.era - 1]!;

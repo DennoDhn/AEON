@@ -782,6 +782,33 @@ await test('Frontier 2.0 (Desktop): Kommando-Doktrin, Drohnenpatrouille, Live-Be
   await ctx4.close();
 });
 
+await test('Ansicht (Telefon): Einsteiger blendet Expertenbereiche aus, Experte zeigt sie, Produktionsketten öffnen', async () => {
+  const ctx5 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p5 = await ctx5.newPage();
+  p5.on('pageerror', (e) => errors.push(e.message));
+  await p5.goto(BASE);
+  await p5.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await p5.evaluate(() => window.aeon.loadProfile('bot10m'));
+  await p5.waitForTimeout(1200);
+  await p5.evaluate(() => { document.querySelectorAll('.modal-back,.seq').forEach((m) => m.remove()); document.body.classList.remove('in-seq'); window.aeon.app.open('stats'); });
+  await p5.waitForTimeout(700);
+  const vis = () => p5.evaluate(() => ({ simple: document.body.classList.contains('ui-simple'), shown: [...document.querySelectorAll('.x-only')].filter((e) => e.offsetParent !== null).length, tagged: document.querySelectorAll('.x-only').length }));
+  const a = await vis();
+  assert(a.simple && a.tagged > 0 && a.shown === 0, `Einsteiger: ${JSON.stringify(a)}`);
+  await p5.evaluate(() => window.aeon.app.open('settings'));
+  await p5.waitForTimeout(500);
+  await p5.locator('text=Experte').first().click();
+  await p5.evaluate(() => window.aeon.app.open('stats'));
+  await p5.waitForTimeout(600);
+  const b = await vis();
+  assert(!b.simple && b.shown === b.tagged, `Experte: ${JSON.stringify(b)}`);
+  await p5.evaluate(() => window.aeon.app.open('chains'));
+  await p5.waitForTimeout(800);
+  const ch = await p5.evaluate(() => document.querySelectorAll('.ch-row').length);
+  assert(ch >= 2, `Produktionsketten: ${ch} Zeilen`);
+  await ctx5.close();
+});
+
 await test('Keine Laufzeitfehler insgesamt', async () => {
   const real = errors.filter((e) => !/GPU stall|GL Driver/.test(e));
   assert(real.length === 0, real.slice(0, 5).join(' | '));

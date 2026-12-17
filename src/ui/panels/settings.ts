@@ -58,6 +58,7 @@ export class SettingsPanel extends Panel {
       this.row('Schwebende Zahlen', toggle(prefs.floaters, (v) => { prefs.floaters = v; savePrefs(); }), 'Zeigt Impulsgewinne als Animation'),
       this.row('Reduzierte Bewegung', toggle(prefs.reducedMotion, (v) => { prefs.reducedMotion = v; savePrefs(); }), 'Weniger Kamerabewegung, keine Blitze'),
       this.row('Filmsequenzen', seg<'full' | 'short' | 'off'>([['full', 'Voll'], ['short', 'Kurz'], ['off', 'Aus']], prefs.sequences, (v) => { prefs.sequences = v; savePrefs(); }), 'Zeitalter, Durchbrüche, Megaprojekte, Prestige – jederzeit überspringbar (Esc)'),
+      this.row('Ansicht', seg<'auto' | 'simple' | 'expert'>([['auto', 'Automatisch'], ['simple', 'Einsteiger'], ['expert', 'Experte']], prefs.uiMode, (v) => { prefs.uiMode = v; savePrefs(); this.app.applyUiMode(); }), 'Einsteiger blendet Spezialisierung, Verlagern und die Multiplikator-Tabelle aus. Automatisch: Einsteiger bis Zeitalter 3 oder zum ersten Prestige.'),
       this.row('Berater', toggle(prefs.advisor, (v) => { prefs.advisor = v; savePrefs(); }), 'Hinweise aus deinem aktuellen Spielstand; aus = nur das Zeitalterziel'));
   }
 

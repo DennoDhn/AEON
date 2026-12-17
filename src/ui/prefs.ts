@@ -23,6 +23,8 @@ export interface Prefs {
   advisor: boolean;
   /** world renderer: 3D where possible, or the 2D map */
   renderer: 'auto' | '2d';
+  /** interface depth: auto = beginner view until era 3 or the first prestige */
+  uiMode: 'auto' | 'simple' | 'expert';
 }
 
 const DEFAULTS: Prefs = {
@@ -42,6 +44,7 @@ const DEFAULTS: Prefs = {
   sequences: 'full',
   advisor: true,
   renderer: 'auto',
+  uiMode: 'auto',
 };
 
 function load(): Prefs {

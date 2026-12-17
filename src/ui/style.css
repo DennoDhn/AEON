@@ -904,3 +904,8 @@ h4.sec { margin: 16px 0 6px; font-size: 10.5px; letter-spacing: 0.16em; text-tra
   .ch-side.p { justify-self: stretch; }
   .ch-side .ch-b, .ch-side.p .ch-b { justify-content: space-between; }
 }
+/* beginner / expert view */
+.s-only { display: none; }
+body.ui-simple .x-only { display: none !important; }
+body.ui-simple .s-only { display: block; }
+.xhint { margin-top: 14px; opacity: .75; }
