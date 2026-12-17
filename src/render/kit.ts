@@ -81,6 +81,13 @@ export class ModelBuilder {
     return this;
   }
 
+  /** current bounds of all parts added so far */
+  bounds(): THREE.Box3 {
+    const box = new THREE.Box3();
+    for (const p of this.parts) { p.g.computeBoundingBox(); box.union(p.g.boundingBox!); }
+    return box;
+  }
+
   /**
    * Generic construction scaffold around the model's bounding box: corner
    * poles, ring braces and a slewing crane jib (only visible while building).

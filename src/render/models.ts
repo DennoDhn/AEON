@@ -4,7 +4,7 @@
  * elements (rotors, rings, gantries, pumps, holograms). Units: roughly one
  * unit = 10 m; models stand on y = 0 and fit a footprint of about 3–5 units.
  */
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { G, ModelBuilder } from './kit';
 
 type Make = (b: ModelBuilder) => void;
@@ -306,13 +306,23 @@ export const MODELS: Record<string, Make> = {
 
   // ------------------------------------------------------------ Orbital
   satellite(b) {
-    b.add('hull', G.chamfer(0.8, 1.0, 0.8, 0.08), { p: [0, 0, 0] });
-    for (const s of [-1, 1]) {
-      b.add('metal', G.box(1.8, 0.03, 0.8), { p: [s * 1.4, 0, 0] });
-      b.add('accent', G.box(1.7, 0.035, 0.05), { p: [s * 1.4, 0, 0] });
+    // communications satellite: bus with foil wrap, deployable solar wings, high-gain dish, thrusters
+    b.add('hull', G.chamfer(0.85, 1.0, 0.85, 0.08), {});
+    b.add('accent', G.chamfer(0.88, 0.25, 0.88, 0.04), { p: [0, -0.2, 0] });
+    for (const sx of [-1, 1]) {
+      b.add('metal', G.box(0.5, 0.05, 0.05), { p: [sx * 0.68, 0, 0] });
+      for (let k = 0; k < 3; k++) {
+        b.add('metal', G.box(0.6, 0.85, 0.03), { p: [sx * (1.0 + k * 0.64), 0, 0] });
+        b.add('glass', G.box(0.56, 0.8, 0.035), { p: [sx * (1.0 + k * 0.64), 0, 0.01] });
+      }
     }
-    b.add('metal', G.lathe([[0.02, 0], [0.45, 0.18], [0.5, 0.2]], 12), { p: [0, 0.55, 0] });
-    b.add('glow', G.sphere(0.06, 6, 4), { p: [0, 0.85, 0] });
+    b.add('metal', G.lathe([[0.02, 0], [0.45, 0.18], [0.55, 0.24]], b.seg(14)), { p: [0, 0.55, 0.15], r: [-0.35, 0, 0] });
+    b.add('metal', G.cyl(0.02, 0.02, 0.45, 4), { p: [0, 0.85, 0.32], r: [-0.35, 0, 0] });
+    b.add('glow', G.sphere(0.05, 6, 4), { p: [0, 1.06, 0.4] });
+    for (const [x, z] of [[0.35, 0.35], [-0.35, -0.35]] as const) b.add('glow', G.cone(0.06, 0.14, 6), { p: [x, -0.62, z], r: [PI, 0, 0] });
+    // upgrades: 2 second dish, 4 laser link turret
+    b.add('metal', G.lathe([[0.02, 0], [0.25, 0.1], [0.3, 0.13]], 10), { p: [0, -0.5, -0.3], r: [PI + 0.4, 0, 0] }, undefined, 2);
+    b.add('accent', G.cyl(0.06, 0.08, 0.35, 8), { p: [0.3, 0.6, -0.3] }, { axis: 'y', speed: 0.8, pivot: [0.3, 0, -0.3] }, 4);
   },
   shipyard(b) {
     // open orbital dock frame with a hull under construction and welding sparks
@@ -330,19 +340,52 @@ export const MODELS: Record<string, Make> = {
     b.add('accent', G.sphere(0.06, 6, 4), { p: [1.0, 0.3, 0] });
   },
   elevator(b) {
-    b.add('hull', G.lathe([[3.0, 0], [2.4, 0.6], [1.2, 1.4], [0.7, 3.0], [0.5, 3.4]], b.seg(16)), {});
-    b.add('glow', G.cyl(0.08, 0.08, 40, 6), { p: [0, 23, 0] });
-    b.add('metal', G.chamfer(0.7, 0.8, 0.7, 0.06), { p: [0, 10, 0] }, { bob: 6, bobSpeed: 0.25 });
-    b.add('accent', G.torus(0.6, 0.05, 4, 16), { p: [0, 10, 0], r: [PI / 2, 0, 0] }, { bob: 6, bobSpeed: 0.25 });
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * PI * 2;
-      pipe(b, [[Math.cos(a) * 2.8, 0, Math.sin(a) * 2.8], [Math.cos(a) * 1.2, 2.5, Math.sin(a) * 1.2], [0, 4.5, 0]], 0.08);
+    // space elevator anchor: stepped ground station, tether in a lattice sheath,
+    // climbers riding up and down, counterweight hub high above
+    b.add('hull', G.lathe([[3.2, 0], [3.0, 0.4], [2.3, 0.7], [1.4, 1.6], [0.9, 3.2], [0.7, 3.6]], b.seg(20)), {});
+    b.add('win', G.cyl(2.35, 2.35, 0.35, b.seg(20)), { p: [0, 0.85, 0] });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * PI * 2;
+      pipe(b, [[Math.cos(a) * 3.0, 0.2, Math.sin(a) * 3.0], [Math.cos(a) * 1.3, 2.8, Math.sin(a) * 1.3], [Math.cos(a) * 0.4, 4.6, Math.sin(a) * 0.4]], 0.07);
+      b.add('glow', G.box(0.12, 0.05, 0.12), { p: [Math.cos(a) * 3.05, 0.42, Math.sin(a) * 3.05] });
     }
+    b.add('metal', G.cyl(0.32, 0.32, 0.8, b.seg(10)), { p: [0, 4.0, 0] });
+    lattice(b, 34, 0.32, 0.22, 16, 3);
+    b.add('glow', G.cyl(0.06, 0.06, 40, 6), { p: [0, 23, 0] });
+    // climbers: one going up, one coming down (bobbing along the tether)
+    for (const [y, sp, ph] of [[12, 0.22, 0], [18, 0.22, PI]] as const) {
+      b.add('metal', G.chamfer(0.9, 0.9, 0.9, 0.08), { p: [0, y + Math.sin(ph) * 0, 0] }, { bob: 7, bobSpeed: sp });
+      b.add('accent', G.torus(0.7, 0.05, 4, 16), { p: [0, y, 0], r: [PI / 2, 0, 0] }, { bob: 7, bobSpeed: sp });
+    }
+    // counterweight hub with a turning ring
+    b.add('hull', G.sphere(0.9, b.seg(14), b.seg(10)), { p: [0, 42, 0] });
+    b.add('metal', G.torus(1.6, 0.1, 6, b.seg(28)), { p: [0, 42, 0], r: [PI / 2, 0, 0] }, { axis: 'y', speed: 0.3, pivot: [0, 42, 0] });
+    // upgrades: 2 second climber lane, 3 ground radar, 5 hub solar wings
+    b.add('metal', G.cyl(0.05, 0.05, 30, 4), { p: [0.55, 19, 0] }, undefined, 2);
+    b.add('metal', G.chamfer(0.5, 0.6, 0.5, 0.05), { p: [0.55, 15, 0] }, { bob: 9, bobSpeed: 0.3 }, 2);
+    b.add('metal', G.cone(0.6, 0.3, b.seg(12)), { p: [2.6, 1.2, 0], r: [PI / 2.4, 0, 0] }, { axis: 'y', speed: 0.6, pivot: [2.6, 0, 0] }, 3);
+    for (const sx of [-1, 1]) b.add('metal', G.box(3.0, 0.04, 1.0), { p: [sx * 2.6, 42, 0] }, undefined, 5);
   },
   mirror(b) {
-    b.add('metal', G.prism(6, 2.0, 0.08), { r: [PI / 2 - 0.3, 0, 0] }, { axis: 'y', speed: 0.12, pivot: [0, 0, 0] });
-    b.add('accent', G.torus(2.0, 0.05, 3, 6), { r: [-0.3, 0, PI / 6] }, { axis: 'y', speed: 0.12, pivot: [0, 0, 0] });
-    b.add('hull', G.chamfer(0.5, 0.5, 0.5, 0.06), { p: [0, 0, -0.4] });
+    // orbital solar mirror: segmented hexagonal reflector on a gimballed truss, tracking slowly
+    const track = { axis: 'y' as const, speed: 0.12, pivot: [0, 0, 0] as [number, number, number] };
+    // reflector stands in the x/y plane (faces +z); the whole dish slowly tracks around y
+    const face: [number, number, number] = [PI / 2, 0, 0];
+    b.add('metal', G.prism(6, 2.1, 0.06), { r: face }, track);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * PI * 2 + PI / 6;
+      b.add('glass', G.prism(6, 0.6, 0.04), { p: [Math.cos(a) * 1.12, Math.sin(a) * 1.12, 0.05], r: face }, track);
+    }
+    b.add('glass', G.prism(6, 0.6, 0.04), { p: [0, 0, 0.05], r: face }, track);
+    b.add('accent', G.torus(2.1, 0.05, 3, 6), { r: [0, 0, PI / 6] }, track);
+    // truss spine and gimbal
+    b.add('metal', G.box(0.12, 0.12, 2.2), { p: [0, -0.2, -1.1] });
+    b.add('metal', G.torus(0.55, 0.06, 6, b.seg(20)), { p: [0, 0, -0.35], r: [0, PI / 2, 0] }, { axis: 'z', speed: 0.2, pivot: [0, 0, -0.35] });
+    b.add('hull', G.chamfer(0.6, 0.6, 0.7, 0.06), { p: [0, -0.2, -2.2] });
+    b.add('glow', G.cyl(0.12, 0.12, 0.08, 8), { p: [0, -0.2, -2.6], r: [PI / 2, 0, 0] });
+    // upgrades: 2 radiator fins, 4 secondary focusing mirror
+    for (const sx of [-1, 1]) b.add('metal', G.box(1.2, 0.03, 0.5), { p: [sx * 0.95, -0.2, -2.2] }, undefined, 2);
+    b.add('glass', G.prism(6, 0.5, 0.04), { p: [0, 1.4, 0.9], r: [0.6, 0, 0] }, track, 4);
   },
   station(b) {
     // spinning habitat ring with spokes, docking core and solar wings
@@ -379,9 +422,23 @@ export const MODELS: Record<string, Make> = {
 
   // ------------------------------------------------------------ Galactic
   swarm(b) {
-    b.add('metal', G.prism(6, 1.0, 0.08), { r: [PI / 2, 0, 0] });
-    b.add('glow', G.prism(6, 0.82, 0.1), { r: [PI / 2, 0, 0], p: [0, 0, 0.02] });
-    b.add('hull', G.chamfer(0.3, 0.3, 0.4, 0.04), { p: [0, 0, -0.25] });
+    // Dyson swarm collector: hexagonal light-sail with a cell grid, rim truss,
+    // power converter hub and a microwave emitter pointed back to the receivers
+    b.add('metal', G.prism(6, 1.1, 0.05), { r: [PI / 2, 0, 0] });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * PI * 2;
+      b.add('glass', G.prism(3, 0.52, 0.03), { p: [Math.cos(a) * 0.55, Math.sin(a) * 0.55, 0.035], r: [PI / 2, 0, a + PI / 2] });
+      b.add('metal', G.box(1.08, 0.025, 0.025), { p: [Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0.04], r: [0, 0, a] });
+    }
+    b.add('accent', G.torus(1.1, 0.03, 3, 6), { r: [0, 0, PI / 6] });
+    b.add('hull', G.chamfer(0.36, 0.36, 0.42, 0.04), { p: [0, 0, -0.26] });
+    b.add('metal', G.cone(0.14, 0.3, 8), { p: [0, 0, -0.62], r: [-PI / 2, 0, 0] });
+    b.add('glow', G.sphere(0.06, 6, 4), { p: [0, 0, -0.8] }, { bob: 0.02, bobSpeed: 3 });
+    // attitude thrusters
+    for (const a of [0, PI]) b.add('metal', G.cyl(0.03, 0.03, 0.2, 5), { p: [Math.cos(a) * 1.05, Math.sin(a) * 1.05, -0.05], r: [PI / 2, 0, 0] });
+    // upgrades: 3 secondary sail ring, 5 relay laser
+    b.add('glass', G.torus(1.35, 0.06, 3, 6), { r: [0, 0, PI / 6] }, { axis: 'z', speed: 0.15 }, 3);
+    b.add('accent', G.cyl(0.03, 0.03, 0.6, 5), { p: [0.25, 0, -0.55], r: [PI / 2, 0, 0] }, undefined, 5);
   },
   lifter(b) {
     b.add('hull', G.torus(2.0, 0.35, b.seg(10), b.seg(32)), { r: [PI / 2, 0, 0] });
@@ -509,11 +566,26 @@ export const MODELS: Record<string, Make> = {
     b.add('metal', G.torus(2.5, 0.06, 4, b.seg(40)), { p: [0, 2.6, 0], r: [PI / 2, 0, 0] }, { axis: 'y', speed: -0.1 });
   },
   mirrorInf(b) {
-    for (const z of [-1.2, 1.2]) {
-      b.add('hull', G.torus(2.2, 0.18, 6, b.seg(40)), { p: [0, 2.8, z] });
-      b.add('metal', G.cyl(2.05, 2.05, 0.04, b.seg(40)), { p: [0, 2.8, z], r: [PI / 2, 0, 0] });
+    // infinity mirror: two facing gates on a stepped plinth; between them nested
+    // reflections recede into the depth, counter-rotating
+    b.add('hull', G.lathe([[3.0, 0], [2.8, 0.3], [2.2, 0.45], [1.6, 0.9]], b.seg(24)), { s: [1, 1, 1.25] });
+    for (const z of [-1.3, 1.3]) {
+      b.add('hull', G.torus(2.2, 0.22, 8, b.seg(40)), { p: [0, 3.0, z] });
+      b.add('metal', G.torus(2.45, 0.06, 4, b.seg(40)), { p: [0, 3.0, z] });
+      b.add('glass', G.cyl(2.0, 2.0, 0.03, b.seg(40)), { p: [0, 3.0, z], r: [PI / 2, 0, 0] });
+      // gate pylons
+      for (const sx of [-1, 1]) b.add('metal', G.chamfer(0.35, 2.4, 0.35, 0.05), { p: [sx * 2.2, 1.3, z] });
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * PI * 2;
+        b.add('accent', G.box(0.12, 0.12, 0.12), { p: [Math.cos(a) * 2.2, 3.0 + Math.sin(a) * 2.2, z * 1.08] });
+      }
     }
-    for (let i = 0; i < 5; i++) b.add('glow', G.torus(2.0 - i * 0.35, 0.03, 3, b.seg(36)), { p: [0, 2.8, -1.0 + i * 0.5] }, { axis: 'z', speed: 0.3 * (i % 2 ? 1 : -1), pivot: [0, 2.8, 0] });
+    for (let i = 0; i < 7; i++) b.add('glow', G.torus(1.9 - i * 0.24, 0.025, 3, b.seg(36)), { p: [0, 3.0, -1.1 + i * 0.37] }, { axis: 'z', speed: 0.3 * (i % 2 ? 1 : -1), pivot: [0, 3.0, 0] });
+    b.add('glow', G.sphere(0.18, b.seg(12), b.seg(8)), { p: [0, 3.0, 0] }, { bob: 0.15, bobSpeed: 0.8 });
+    // upgrades: 2 floating shards, 4 third gate ring, 5 halo
+    for (let k = 0; k < 4; k++) b.add('glass', G.octa(0.2), { p: [Math.cos(k * 1.6) * 3.0, 4.6 + k * 0.2, Math.sin(k * 1.6) * 1.5] }, { bob: 0.3, bobSpeed: 0.6 + k * 0.1 }, 2);
+    b.add('metal', G.torus(1.4, 0.08, 6, b.seg(32)), { p: [0, 3.0, 0], r: [0, PI / 2, 0] }, { axis: 'y', speed: 0.25, pivot: [0, 3.0, 0] }, 4);
+    b.add('accent', G.torus(3.0, 0.04, 3, b.seg(48)), { p: [0, 3.0, 0], r: [PI / 2, 0, 0] }, { axis: 'y', speed: 0.1, pivot: [0, 3.0, 0] }, 5);
   },
 
   // ------------------------------------------------------------ vehicles (traffic between districts)
@@ -553,9 +625,79 @@ export function hasModel(kind: string): boolean {
   return !!MODELS[kind];
 }
 
+/** ground-standing kinds (eras 1–4): they get the shared site upgrades below */
+const GROUND = new Set(['cell', 'extractor', 'capacitor', 'lab', 'vent', 'assembler', 'drone', 'dynamo', 'furnace', 'powerplant', 'refinery', 'conveyor', 'crystal', 'pylon', 'factory', 'excavator', 'server', 'core', 'robot', 'drill', 'reactor', 'city', 'tower', 'dome']);
+
+/**
+ * Visible modernisation of a ground site (stages 1–5, see kit `add(..., stage)`):
+ * 1 floodlight posts, 2 storage tanks, 3 relay mast with beacon, 4 annex with
+ * lit windows, 5 lit perimeter and a second mast. Placed on the corners of the
+ * model's own footprint, so neighbours in a district never intersect.
+ */
+function siteUpgrades(b: ModelBuilder): void {
+  const bb = b.bounds();
+  const x0 = bb.min.x, x1 = bb.max.x, z0 = bb.min.z, z1 = bb.max.z;
+  const w = x1 - x0, d = z1 - z0;
+  const s = Math.max(0.6, Math.min(1.4, Math.min(w, d) / 3));
+  const H = Math.max(1.5, bb.max.y);
+  // 1: floodlight posts on two corners
+  for (const [x, z] of [[x0, z0], [x1, z1]] as const) {
+    b.add('metal', G.cyl(0.04 * s, 0.05 * s, 1.4 * s, 6), { p: [x, 0.7 * s, z] }, undefined, 1);
+    b.add('glow', G.box(0.22 * s, 0.08 * s, 0.12 * s), { p: [x, 1.42 * s, z] }, undefined, 1);
+  }
+  // 2: twin storage tanks with a connecting pipe
+  const tx = x1 - 0.25 * s, tz = z0 + 0.25 * s;
+  b.add('hull', G.cyl(0.22 * s, 0.22 * s, 0.7 * s, b.seg(12)), { p: [tx, 0.35 * s, tz] }, undefined, 2);
+  b.add('hull', G.cyl(0.22 * s, 0.22 * s, 0.7 * s, b.seg(12)), { p: [tx - 0.5 * s, 0.35 * s, tz] }, undefined, 2);
+  b.add('metal', G.hemi(0.22 * s, b.seg(12), 4), { p: [tx, 0.7 * s, tz] }, undefined, 2);
+  b.add('metal', G.hemi(0.22 * s, b.seg(12), 4), { p: [tx - 0.5 * s, 0.7 * s, tz] }, undefined, 2);
+  b.add('metal', G.box(0.5 * s, 0.05 * s, 0.05 * s), { p: [tx - 0.25 * s, 0.55 * s, tz] }, undefined, 2);
+  // 3: relay mast with dish and beacon
+  const mx = x0 + 0.15 * s, mz = z1 - 0.15 * s, mh = Math.min(4.5, H * 0.85);
+  b.add('metal', G.cyl(0.035 * s, 0.06 * s, mh, 6), { p: [mx, mh / 2, mz] }, undefined, 3);
+  b.add('metal', G.cone(0.22 * s, 0.12 * s, b.seg(10)), { p: [mx, mh * 0.8, mz], r: [PI / 2.4, 0, 0] }, { axis: 'y', speed: 0.4, pivot: [mx, 0, mz] }, 3);
+  b.add('accent', G.sphere(0.07 * s, 8, 6), { p: [mx, mh + 0.05, mz] }, undefined, 3);
+  // 4: annex block with lit windows and a roof unit
+  const ax = x0 + 0.45 * s, az = z0 + 0.35 * s;
+  b.add('win', G.chamfer(0.8 * s, 0.75 * s, 0.6 * s, 0.05 * s), { p: [ax, 0.375 * s, az] }, undefined, 4);
+  b.add('metal', G.box(0.3 * s, 0.14 * s, 0.25 * s), { p: [ax + 0.1 * s, 0.82 * s, az] }, undefined, 4);
+  b.add('metal', G.cyl(0.08 * s, 0.08 * s, 0.03 * s, 10), { p: [ax + 0.1 * s, 0.9 * s, az] }, { axis: 'y', speed: 6, pivot: [ax + 0.1 * s, 0, az] }, 4);
+  // 5: lit perimeter strips and a second, taller mast
+  b.add('accent', G.box(w * 0.9, 0.03, 0.05), { p: [(x0 + x1) / 2, 0.03, z1] }, undefined, 5);
+  b.add('accent', G.box(w * 0.9, 0.03, 0.05), { p: [(x0 + x1) / 2, 0.03, z0] }, undefined, 5);
+  b.add('metal', G.cyl(0.035 * s, 0.07 * s, mh * 1.3, 6), { p: [x1 - 0.12 * s, mh * 0.65, z1 - 0.12 * s] }, undefined, 5);
+  b.add('glow', G.sphere(0.08 * s, 8, 6), { p: [x1 - 0.12 * s, mh * 1.3 + 0.05, z1 - 0.12 * s] }, undefined, 5);
+}
+
+/** models that carry their own, hand-placed upgrade parts */
+const OWN_STAGES = new Set(['elevator', 'mirror', 'satellite', 'swarm', 'mirrorInf', 'veh-drone', 'veh-shuttle', 'veh-skiff']);
+
+/**
+ * Visible modernisation of space and exotic structures (stages 1–5): 1 navigation
+ * lights, 2 radiator panels, 3 communication dish, 4 docking module, 5 lit halo.
+ * Attached to the side of the model's bounds.
+ */
+function orbitalUpgrades(b: ModelBuilder): void {
+  const bb = b.bounds();
+  const c = bb.getCenter(new THREE.Vector3());
+  const sz = bb.getSize(new THREE.Vector3());
+  const R = Math.max(sz.x, sz.z) / 2;
+  const s = Math.max(0.5, Math.min(1.6, R / 2));
+  for (const [x, z] of [[bb.min.x, bb.min.z], [bb.max.x, bb.max.z], [bb.min.x, bb.max.z]] as const) b.add('glow', G.sphere(0.07 * s, 6, 4), { p: [x, bb.max.y, z] }, undefined, 1);
+  for (const sx of [-1, 1]) {
+    b.add('metal', G.box(0.06 * s, 0.06 * s, 0.6 * s), { p: [c.x + sx * (sz.x / 2 + 0.2 * s), c.y, c.z] }, undefined, 2);
+    b.add('metal', G.box(0.7 * s, 0.03, 0.9 * s), { p: [c.x + sx * (sz.x / 2 + 0.6 * s), c.y, c.z] }, undefined, 2);
+  }
+  b.add('metal', G.lathe([[0.02, 0], [0.32 * s, 0.12 * s], [0.38 * s, 0.16 * s]], b.seg(12)), { p: [c.x, bb.max.y + 0.05, c.z + sz.z * 0.3], r: [-0.4, 0, 0] }, { axis: 'y', speed: 0.3, pivot: [c.x, 0, c.z + sz.z * 0.3] }, 3);
+  b.add('hull', G.cyl(0.22 * s, 0.22 * s, 0.9 * s, b.seg(10)), { p: [c.x, c.y, bb.min.z - 0.4 * s], r: [PI / 2, 0, 0] }, undefined, 4);
+  b.add('accent', G.torus(0.24 * s, 0.03 * s, 4, b.seg(12)), { p: [c.x, c.y, bb.min.z - 0.86 * s] }, undefined, 4);
+  b.add('accent', G.torus(R * 1.08 + 0.2, 0.03 * s, 3, b.seg(40)), { p: [c.x, bb.min.y + sz.y * 0.5, c.z], r: [PI / 2, 0, 0] }, { axis: 'y', speed: 0.2, pivot: [c.x, 0, c.z] }, 5);
+}
+
 export function buildModel(kind: string, detail = 1): THREE.BufferGeometry {
   const b = new ModelBuilder(detail);
   (MODELS[kind] ?? MODELS.core!)(b);
+  if (detail >= 0.5 && !OWN_STAGES.has(kind)) { if (GROUND.has(kind)) siteUpgrades(b); else orbitalUpgrades(b); }
   return b.build();
 }
 

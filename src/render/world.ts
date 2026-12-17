@@ -481,7 +481,7 @@ export class World implements WorldView {
     if (this.bloomPass) { this.bloomPass.radius = sc.bloom.radius; this.bloomPass.threshold = sc.bloom.threshold; }
     this.renderer.toneMappingExposure = sc.exposure;
     // arrival frames the largest building district (when something is built here)
-    if (node.level === 'site' && !sc.presets.some((x) => x.name === 'Anlagen')) {
+    if (node.level === 'site' && sc.frameArrival && !sc.presets.some((x) => x.name === 'Anlagen')) {
       const fr = sc.fieldFrame(this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight));
       if (fr) sc.presets = [fr, ...sc.presets];
     }

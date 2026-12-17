@@ -40,6 +40,7 @@ function fieldTypes(era: number): { id: string; kind: string; scale: number }[] 
 // ------------------------------------------------------------------ era 5
 
 export class OrbitalScene extends EraScene {
+  override frameArrival = false;
   readonly era = 5;
   get title(): string { return ERAS[4]!.name; }
   private planet!: Planet;

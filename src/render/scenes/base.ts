@@ -101,6 +101,8 @@ export abstract class EraScene {
   shownSlots = 0;
   /** arrival framing: look outward from the centre (bright star / black hole stays behind the camera) */
   protected frameOutward = false;
+  /** scenes whose own first preset already shows the districts (or where a frame could cut through a planet) opt out */
+  frameArrival = true;
 
   abstract readonly era: number;
   abstract readonly title: string;
