@@ -847,3 +847,6 @@ h4.sec { margin: 16px 0 6px; font-size: 10.5px; letter-spacing: 0.16em; text-tra
 .rl-hist li { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
 .rl-dot { flex: none; width: 10px; height: 10px; margin-top: 4px; border-radius: 50%; background: var(--rc); box-shadow: 0 0 8px var(--rc); }
 .seq-relic .seq-title { color: var(--seq); }
+/* long single words (artefact names) must fit the screen: smaller type, tighter tracking */
+.seq-title.long { font-size: clamp(24px, 5.6vw, 60px); letter-spacing: 0.2em; padding-left: 0.2em; }
+.seq-title.xlong { font-size: clamp(20px, 4.4vw, 48px); letter-spacing: 0.12em; padding-left: 0.12em; }

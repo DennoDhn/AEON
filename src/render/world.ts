@@ -22,6 +22,8 @@ import type { GameState } from '../engine/state';
 import type { Rates } from '../engine/economy';
 import { HOME_SITE, NODE_BY_ID, SITES } from '../content/atlas';
 import { RES_BY_ID } from '../content/resources';
+import { RARITIES } from '../content/relics';
+import { relicDef } from '../engine/relicfx';
 import { mapChildren, primarySite, siteFlows } from '../engine/world';
 import { AtlasScene } from './scenes/atlas';
 import { prefs, type Quality } from '../ui/prefs';
@@ -277,7 +279,7 @@ export class World implements WorldView {
     const list = f.filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true)));
     const t = list[this.focusIdx++ % list.length]!;
     this.rig.focus(t.p, Math.max(3, t.h));
-    const name = BUILDINGS.find((b) => b.id === t.id)?.name ?? NODE_BY_ID[t.id]?.name ?? t.id;
+    const name = t.id === 'shrine' ? 'Artefaktarchiv' : BUILDINGS.find((b) => b.id === t.id)?.name ?? NODE_BY_ID[t.id]?.name ?? t.id;
     this.onFocus?.(name);
     return name;
   }
@@ -433,6 +435,9 @@ export class World implements WorldView {
         snap.ops = ops;
         snap.levels = { ...st.lv };
       }
+      const rid = s.relics?.display[this.node];
+      const rd = rid ? relicDef(rid) : null;
+      snap.shrine = rd ? { id: rd.id, color: RARITIES[rd.rarity]!.color, shape: rd.shape, rarity: rd.rarity } : null;
       // legendary objects: a megaproject of this scene's era stands at that era's main site
       const se = this.sceneEra(this.node);
       if (s.world && primarySite(s, se) === this.node) {
@@ -475,6 +480,7 @@ export class World implements WorldView {
     if (this.snap.ops) for (const f of sc.fields) f.setOps(this.snap.ops);
     if (this.snap.levels) for (const f of sc.fields) f.setLevels(this.snap.levels);
     if (this.snap.landmarks) sc.setLandmarks(this.snap.landmarks);
+    if (this.snap.shrine !== undefined) sc.setShrine(this.snap.shrine);
     if (this.snap.flows) sc.setFlows(this.snap.flows);
     sc.setPixelRatio(this.renderer.getPixelRatio());
     if (this.renderPass) this.renderPass.scene = sc.scene;
@@ -645,6 +651,7 @@ export class World implements WorldView {
       if (this.cur && this.snap.ops) for (const f of this.cur.fields) f.setOps(this.snap.ops);
       if (this.cur && this.snap.levels) for (const f of this.cur.fields) f.setLevels(this.snap.levels);
       if (this.cur && this.snap.landmarks) this.cur.setLandmarks(this.snap.landmarks);
+      if (this.cur && this.snap.shrine !== undefined) this.cur.setShrine(this.snap.shrine);
       if (this.snap.flows) this.cur?.setFlows(this.snap.flows);
       // follow the civilisation's newest era unless the player navigates
       if (!this.manual && this.snap.era !== this.followedEra && !this.pending && !this.seqDone) { this.followedEra = this.snap.era; this.showNode(primarySite(this.getState(), this.snap.era), false); }

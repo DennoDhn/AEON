@@ -65,7 +65,8 @@ export class Sequences {
     const short = prefs.sequences === 'short' || prefs.reducedMotion || !this.app.world;
     const color = def.color ?? (def.era ? ERAS[def.era - 1]!.palette.accent : 'var(--accent)');
     let li = 0;
-    const title = h('h1', { class: 'seq-title' }, ...def.title.split(' ').flatMap((word, wi) => [...(wi ? [' '] : []), h('span', { class: 'w' }, ...[...word].map((ch) => h('span', { style: `animation-delay:${0.35 + li++ * 0.045}s` }, ch)))]));
+    const longest = Math.max(...def.title.split(' ').map((w) => w.length));
+    const title = h('h1', { class: `seq-title${longest > 13 ? ' xlong' : longest > 9 ? ' long' : ''}` }, ...def.title.split(' ').flatMap((word, wi) => [...(wi ? [' '] : []), h('span', { class: 'w' }, ...[...word].map((ch) => h('span', { style: `animation-delay:${0.35 + li++ * 0.045}s` }, ch)))]));
     const items = def.items?.length ? h('ul', { class: 'seq-items' }, ...def.items.slice(0, 6).map((it, i) => h('li', { style: `animation-delay:${(short ? 0.8 : 2.4) + i * 0.12}s` },
       it.res ? resGlyph(it.res, 18) : ico(it.icon ?? 'check', 18), h('span', null, it.text)))) : null;
     const skipBtn = h('button', { class: 'seq-skip', 'aria-label': 'Sequenz überspringen', onclick: () => this.skip() }, h('span', null, 'Überspringen'), ico('skip', 16));

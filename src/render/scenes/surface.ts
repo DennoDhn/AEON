@@ -105,8 +105,8 @@ abstract class SurfaceScene extends EraScene {
   }
 
   protected avoid(_x: number, _z: number): boolean { return false; }
-  protected override landmarkPos(k: number): THREE.Vector3 {
-    const p = super.landmarkPos(k);
+  protected override landmarkPos(k: number, r = 112): THREE.Vector3 {
+    const p = super.landmarkPos(k, r);
     return p.setY(this.terrain.height(p.x, p.z) - 0.4);
   }
   protected override hubPos(): THREE.Vector3 { return new THREE.Vector3(0, this.hero.position.y + 6 * this.hero.scale.y, 0); }

@@ -10,6 +10,7 @@ import { ModelField } from '../field';
 import { Landmark, type LandmarkState } from '../landmark';
 import { Streams } from '../fx';
 import { Traffic, type Route } from '../traffic';
+import { Shrine, type ShrineState } from '../archive';
 import type { Level } from '../../content/atlas';
 
 export interface Snap {
@@ -37,6 +38,8 @@ export interface Snap {
   ops?: Record<string, [number, number, number]>;
   /** modernisation level per building group at this site */
   levels?: Record<string, number>;
+  /** artefact displayed at this site (physical archive, render/archive.ts) */
+  shrine?: ShrineState | null;
 }
 
 export interface AtlasChild {
@@ -117,6 +120,7 @@ export abstract class EraScene {
   update(_dt: number, _t: number, cam: THREE.Camera): void {
     for (const f of this.fields) f.update(_dt, cam);
     this.vehicles?.update(_dt, this.ctx.u.uActivity.value);
+    this.shrine?.update(_t);
   }
 
   /** transport vehicles carrying the site's real resource flows (null until there is a flow) */
@@ -176,9 +180,22 @@ export abstract class EraScene {
 
   landmarks = new Map<string, Landmark>();
   /** where the k-th megastructure stands (scenes with terrain override the height) */
-  protected landmarkPos(k: number): THREE.Vector3 {
+  protected landmarkPos(k: number, r = 112): THREE.Vector3 {
     const a = -0.7 + k * 0.9;
-    return new THREE.Vector3(Math.cos(a) * 112, 0, Math.sin(a) * 112);
+    return new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r);
+  }
+
+  shrine: Shrine | null = null;
+  /** show (or remove) the displayed artefact's pavilion */
+  setShrine(st: ShrineState | null): void {
+    if (!st && !this.shrine) return;
+    if (!this.shrine) {
+      this.shrine = new Shrine(this.mats, this.ctx.detail);
+      this.shrine.group.position.copy(this.landmarkPos(-0.9, 70));
+      this.shrine.group.scale.setScalar(this.trafficSize);
+      this.scene.add(this.shrine.group);
+    }
+    this.shrine.set(st);
   }
   setLandmarks(list: LandmarkState[]): void {
     list.forEach((st, k) => {
@@ -198,6 +215,7 @@ export abstract class EraScene {
   focusables(): Focusable[] {
     const out: Focusable[] = [];
     for (const l of this.landmarks.values()) out.push({ id: l.id, p: l.group.position.clone().setY(l.group.position.y + l.height * 0.45), h: l.height });
+    if (this.shrine?.group.visible) out.push({ id: 'shrine', p: this.shrine.group.position.clone().setY(this.shrine.group.position.y + 6 * this.trafficSize), h: this.shrine.height * this.trafficSize });
     for (const f of this.fields) out.push(...f.allPositions(200).map((x) => ({ ...x, p: x.p.clone().applyMatrix4(f.group.matrixWorld) })));
     return out;
   }
@@ -295,6 +313,8 @@ export abstract class EraScene {
     this.vehicles = null;
     for (const f of this.fields) f.dispose();
     for (const l of this.landmarks.values()) l.dispose();
+    this.shrine?.dispose();
+    this.shrine = null;
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       // shared model geometries live in the cache; dispose only scene-owned ones
