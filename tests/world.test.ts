@@ -10,7 +10,7 @@ import { createState } from '../src/engine/state';
 import { simulateOffline } from '../src/engine/offline';
 import { tick } from '../src/engine/sim';
 import {
-  DEPOSIT_EFFECT, accepts, buildInfra, canOpen, canScan, effective, governedBy, horizon, mapChildren, modernize, modernizeCost, moveUnits, openCost, openSite,
+  DEPOSIT_EFFECT, MODERN, SPEC_MUL, accepts, buildInfra, canOpen, canScan, effective, governedBy, horizon, mapChildren, modernize, modernizeCost, moveUnits, openCost, openSite,
   reachable, setGov, setMode, setOff, setPrio, setSpec, siteCapacity, siteFlows, siteLoad, startScan, syncWorld, tickGovernors, touchWorld,
 } from '../src/engine/world';
 import { deserialize, migrate, serialize } from '../src/save/serialize';
@@ -104,9 +104,9 @@ describe('spatial economy', () => {
     expect(modernize(s, HOME_SITE, 'spark_cell')).toBe(true);
     expect(s.res.energy.toNumber()).toBeLessThan(e0);
     const r1 = computeRates(s, 1).bOut.spark_cell!.energy!.toNumber();
-    expect(r1 / r0).toBeCloseTo(1.12, 5);
+    expect(r1 / r0).toBeCloseTo(MODERN.p, 5);
     expect(setSpec(s, HOME_SITE, 'energy')).toBe(true);
-    expect(computeRates(s, 1).bOut.spark_cell!.energy!.toNumber() / r1).toBeCloseTo(1.15, 5);
+    expect(computeRates(s, 1).bOut.spark_cell!.energy!.toNumber() / r1).toBeCloseTo(SPEC_MUL.on, 5);
     expect(buildInfra(s, HOME_SITE, 'area')).toBe(true);
     expect(siteCapacity(s, HOME_SITE)).toBe(60);
   });

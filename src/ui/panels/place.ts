@@ -487,7 +487,7 @@ export class FacilityPanel extends Panel {
         const lv = ss.world.sites[site]?.lv[b.id] ?? 0;
         mbtn.disabled = !c.ok;
         setText(mbtn, `Modernisieren → Stufe ${Math.min(MODERN_MAX, lv + 1)}`);
-        setText(mwhy, c.ok ? `+12 % Produktion, +4 % Verbrauch je Stufe (${lv}/${lvMax(ss, b)} freigeschaltet)` : c.why);
+        setText(mwhy, c.ok ? `+4 % Produktion, +2 % Verbrauch je Stufe (${lv}/${lvMax(ss, b)} freigeschaltet)` : c.why);
         mcost.replaceChildren(...(lv < MODERN_MAX && (ss.world.sites[site]?.b[b.id] ?? 0) > 0 ? costChips(modernizeCost(ss, site, b.id), ss.res, this.game.rates.net) : []));
       });
       ctl.append(h('div', { class: 'crow2' }, h('span', null, 'Modernisierung'), h('div', { class: 'bbuy' }, mcost, mbtn)), mwhy);

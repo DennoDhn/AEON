@@ -71,9 +71,9 @@ Die Wirtschaft ist räumlich. `s.buildings` bleibt die **maßgebliche Gesamtzahl
 - **Atlas.** Ein fester Baum aus 52 Knoten auf 8 Maßstabsebenen: Standort (28) → Region (7) → Kontinent → Planet → Sternsystem → Galaxie → Universum → Multiversum. Jeder Standort hat Zeitalterfenster, Fläche (`cap`), Lagerstätten (z. B. Erz ×1,5), erlaubte Gebäudezweige und Kosten fürs Erkunden/Erschließen. Ein neuer Spielstand beginnt an `s_base`; `horizon(s)` ist die höchste Ebene, die der Fortschritt schon erreicht hat – höhere Ebenen sind weder sichtbar noch ansteuerbar.
 - **Erkunden → Erschließen → Bauen.** Erkunden kostet Ressourcen und Zeit (läuft auch offline weiter), Erschließen kostet einmalig. Neue Anlagen entstehen am aktuell betrachteten Standort, wenn er Platz hat und den Typ zulässt, sonst am besten freien Standort (`placeScore`: Lagerstätte, Spezialisierung, Auslastung).
 - **Wirksame Stückzahl.** `computeRates` rechnet mit `effective(s)`: je Standort und Typ `n × Lagerstätte × Spezialisierung × Modernisierung × Logistik × Betriebsmodus × Überlast`. Daraus folgen Produktion *und* Verbrauch; der Detailbildschirm zeigt jeden Faktor einzeln.
-  - Lagerstätte: `1 + (m−1)·0,6` (`DEPOSIT_EFFECT`, Balancing-Stellschraube).
-  - Spezialisierung (ab 12 Anlagen): passende Zweige ×1,15, übrige ×0,92.
-  - Modernisierung (Stufe 0–5, Obergrenze wächst mit erforschten Zweig-Techs): Produktion ×1,12, Verbrauch ×1,04 je Stufe; Kosten linear in der Gruppengröße.
+  - Lagerstätte: `1 + (m−1)·0,2` (`DEPOSIT_EFFECT`; ×1,5-Vorkommen → +10 %).
+  - Spezialisierung (ab 12 Anlagen): passende Zweige ×1,08, übrige ×0,95 (`SPEC_MUL`).
+  - Modernisierung (Stufe 0–5, Obergrenze wächst mit erforschten Zweig-Techs): Produktion ×1,04, Verbrauch ×1,02 je Stufe (`MODERN`); Kosten: 25 % der Gruppe × (Stufe+1)^1,4 zum Preis der nächsten Einheit (`MODERN_COST`).
   - Infrastruktur: Versorgungsnetz (−5 % Verbrauch/Stufe), Logistik (+3 % Produktion, +10 % Lager), Erschließung (+50 % Fläche).
   - Betriebsmodus: Spar (×0,7 Produktion / ×0,45 Verbrauch), Normal, Volllast (×1,5 / ×2,0); dazu Aus und eine Kaufpriorität je Typ.
   - Überlast: Anlagen über der Fläche arbeiten mit 50 %. Die Fläche wächst mit späteren Zeitaltern (Verdichtung bis ×16), alte Standorte bleiben so nutzbar.

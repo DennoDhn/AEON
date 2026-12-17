@@ -105,6 +105,27 @@ Einordnung:
   - Der Bericht zeigt jetzt Kapazitätsmaße statt nur Momentanbeständen (`npm run balance -- --offline` für den Schnellvergleich).
   - Kurven und Balancing-Werte wurden nicht verändert.
 
+### Phase III: räumliche Wirtschaft (0.3)
+
+Die Welt bringt neue Multiplikatoren (Lagerstätten, Spezialisierung, Modernisierung, Infrastruktur). Vorgabe war, die bisherige Kurve zu bewahren. Vorgehen:
+
+1. **Fehler gefunden:** `addUnits` las die Gesamtzahl nach der Änderung; nach einer Cache-Invalidierung zählte der erste Kauf doppelt, `syncWorld` nahm danach Anlagen von den Standorten – Produktion ging verloren. Behoben, Test „placement sums“.
+2. **Ursachenmessung** mit 6 Seeds je Bot (1 h, Zeitpunkte in Minuten), verglichen mit dem *unveränderten* Phase-II-Code (Commit `362584e`, gleiche Seeds):
+
+| Bot | Phase II | Welt, erste Werte (Lager 0,6 · Mod. 1,12 · Spez. 1,15) | Welt ohne Boni (Kontrolle) | **0.3 final** (Lager 0,2 · Mod. 1,04 · Spez. 1,08/0,95) |
+|---|---|---|---|---|
+| active Z4 | 54.9 (5/6 erreicht) | 50.9 (5/6) | 50.3 (4/6) | **49.6 (4/6)** |
+| industrialist Z4 | 46.3 | 39.1 | 49.1 | **45.3** |
+| optimizer Z4 | 46.2 | 37.5 | 43.3 | **42.3** |
+| researcher Z4 | 56.3 (1/6) | 42.9 (6/6) | 54.1 (3/6) | **56.3 (6/6)** |
+| casual Z3 | 13.0 | 13.1 | 13.1 | **12.6** |
+
+   Ergebnis: Die Struktur selbst (Verteilung, Fläche, Infrastruktur, Verwaltung) ist nahezu neutral. Die Boni zusammen beschleunigten Zeitalter 3→4 um 15–25 %, weil sie sich multiplizieren und – gemessen an ihrem Ertrag – zu billig waren. Nach der Dämpfung liegen die Bots innerhalb von etwa ±10 % der Phase-II-Werte; Zeitalter 2 und 3 sind unverändert.
+3. **Volle Matrix** (40 Konfigurationen, `reports/balance-report.md`, je ein Seed) gegen den Phase-II-Bericht: Das erreichte Endzeitalter ist in 33 von 40 Läufen gleich. Abweichungen gibt es in beide Richtungen und nur an Schwellen: Bei active/optimizer/researcher wird in 1 h Z5 statt Z3/Z4 erreicht, bei researcher 24 h und random 24 h ein Zeitalter weniger, bei prestiger 24 h eins mehr, bei idle 24 h fällt die erste Sitzung mit Zeitalter 2 auf eine andere 8-h-Runde. Einzelne Zeitalterzeiten streuen mit dem Seed um ×0,5–2 (das war in Phase II genauso); einen systematischen Trend zeigen erst die Mehrfach-Seeds oben. Infinities am Ende: active 30 d 21 (vorher 19), casual 90 d 20 (18), idle 90 d 4 (2), idle 365 d 13 (17). **casual 30 d** erreicht Zeitalter 12, das erste Infinity aber diesmal erst nach Tag 30 (vorher 3 bis Tag 30) – es liegt an der Grenze von „3–4 Wochen“.
+4. Stellschrauben in `engine/world.ts`: `DEPOSIT_EFFECT`, `SPEC_MUL`, `MODERN`, `MODERN_COST`, `MODE`, `INFRA` (Beschreibung in `content/atlas.ts`).
+
+Der Bot spielt die Welt wie ein aufmerksamer Spieler (`balance/bot.ts`: Erkunden/Erschließen, Fläche, Modernisierung, Infrastruktur, Spezialisierung; der Zufalls-Bot ohne Spezialisierung).
+
 ### Stellschrauben bei weiterem Tuning
 
 - Tempo im Spätspiel: `PASSIVE_EXP` (`engine/economy.ts`), `CROSS_LAYER_GAIN`, `IP_GAIN` und `UPGRADE_SQ` (`engine/prestige.ts`).

@@ -96,14 +96,14 @@ export function overflowFactor(load: number, cap: number): number {
 }
 
 /** share of a deposit's nominal richness that turns into production (balancing knob) */
-export const DEPOSIT_EFFECT = 0.6;
+export const DEPOSIT_EFFECT = 0.2;
 
 export function depositMul(siteId: string, b: BuildingDef): number {
   const d = node(siteId).deposits;
   if (!d) return 1;
   let m = 1;
   for (const r of Object.keys(b.prod)) m = Math.max(m, d[r] ?? 1);
-  // deposits are listed as their nominal richness; production gains 60 % of it (×1.5 → +30 %)
+  // deposits are listed as their nominal richness; production gains DEPOSIT_EFFECT of it (×1.5 → +15 %)
   return 1 + (m - 1) * DEPOSIT_EFFECT;
 }
 
@@ -111,12 +111,17 @@ export function specMul(spec: string | null, b: BuildingDef): number {
   if (!spec || (b.kind !== 'producer' && b.kind !== 'converter')) return 1;
   const sp = SPEC_BY_ID[spec];
   if (!sp) return 1;
-  return sp.branches.includes(b.branch) ? 1.15 : 0.92;
+  return sp.branches.includes(b.branch) ? SPEC_MUL.on : SPEC_MUL.off;
 }
 
+/** specialisation: matching branches / all others (balancing knob) */
+export const SPEC_MUL = { on: 1.08, off: 0.95 } as const;
+
 export const MODE = { over: { p: 1.5, c: 2.0 }, eco: { p: 0.7, c: 0.45 } } as const;
-export const MODERN = { p: 1.12, c: 1.04 } as const;
+export const MODERN = { p: 1.04, c: 1.02 } as const;
 export const MODERN_MAX = 5;
+/** modernisation price: this share of the group (× (level+1)^1.4) at the price of the next unit */
+export const MODERN_COST = 0.25;
 
 export interface GroupMul { deposit: number; spec: number; modern: number; logi: number; mode: number; overflow: number; grid: number; modernC: number; modeC: number; p: number; c: number }
 
@@ -393,7 +398,7 @@ export function modernizeCost(s: GameState, siteId: string, bid: string): Record
   const n = st?.b[bid] ?? 0;
   const lv = st?.lv[bid] ?? 0;
   // k units at the price of the next unit (linear: large complexes stay upgradable)
-  const k = Math.max(1, Math.ceil(n * 0.15 * Math.pow(lv + 1, 1.4)));
+  const k = Math.max(1, Math.ceil(n * MODERN_COST * Math.pow(lv + 1, 1.4)));
   const one = buildingCost(s, bid, 1);
   const out: Record<string, Big> = {};
   for (const [r, v] of Object.entries(one)) out[r] = v.mul(k);

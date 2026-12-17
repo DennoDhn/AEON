@@ -190,10 +190,10 @@ export function nodeEra(id: string): number {
 /** Specializations a site can adopt. */
 export interface SpecDef { id: string; name: string; desc: string; branches: string[] }
 export const SPECS: SpecDef[] = [
-  { id: 'energy', name: 'Energiezentrum', desc: 'Energieanlagen +15 %, alle übrigen −8 %.', branches: ['energy'] },
-  { id: 'industry', name: 'Industriezentrum', desc: 'Industrie, Material, Robotik, Nano, Logistik und Raumfahrt +15 %, alle übrigen −8 %.', branches: ['industry', 'materials', 'robotics', 'nano', 'logistics', 'space'] },
-  { id: 'research', name: 'Forschungszentrum', desc: 'Informatik, KI, Astronomie und Quantenphysik +15 %, alle übrigen −8 %.', branches: ['informatics', 'ai', 'astronomy', 'quantum'] },
-  { id: 'cosmic', name: 'Kosmische Schmiede', desc: 'Gravitation, Zeit, Dimension, Kosmologie und Realität +15 %, alle übrigen −8 %.', branches: ['gravity', 'time', 'dimension', 'cosmology', 'reality'] },
+  { id: 'energy', name: 'Energiezentrum', desc: 'Energieanlagen +8 %, alle übrigen −5 %.', branches: ['energy'] },
+  { id: 'industry', name: 'Industriezentrum', desc: 'Industrie, Material, Robotik, Nano, Logistik und Raumfahrt +8 %, alle übrigen −5 %.', branches: ['industry', 'materials', 'robotics', 'nano', 'logistics', 'space'] },
+  { id: 'research', name: 'Forschungszentrum', desc: 'Informatik, KI, Astronomie und Quantenphysik +8 %, alle übrigen −5 %.', branches: ['informatics', 'ai', 'astronomy', 'quantum'] },
+  { id: 'cosmic', name: 'Kosmische Schmiede', desc: 'Gravitation, Zeit, Dimension, Kosmologie und Realität +8 %, alle übrigen −5 %.', branches: ['gravity', 'time', 'dimension', 'cosmology', 'reality'] },
 ];
 export const SPEC_BY_ID: Record<string, SpecDef> = Object.fromEntries(SPECS.map((s) => [s.id, s]));
 

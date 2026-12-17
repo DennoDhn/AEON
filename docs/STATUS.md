@@ -56,20 +56,27 @@ Ehrlicher Stand dieser Version (0.3.0 – „Lebendige Welt“). „Fertig“ he
 - 11 Testprofile: frisch, 10 min, 1 h, 1 Tag, 1 Woche, fortgeschritten, alle Zeitalter, Endgame, Extrem, beschädigt und alter v1-Stand.
 
 **Qualitätssicherung**
-- vitest (37 Tests): Zahlen, Inhaltsintegrität, Ökonomie, Prestige, Automatisierung, Offline gegen Online (inkl. Regressionstest zum Automatik-Takt), 30 Tage offline, Saves und Migration, Berater.
-- 35 Playwright-E2E-Tests: Boot, Rendering und Kauf; alle Panels; alle 12 Ära-Welten (mit Draw-Call-Prüfung); Offline, Prestige, Filmsequenz überspringen, Berater, Welt-Steuerung und Kinomodus; Persistenz; beschädigte und extreme Stände; Export/Import; PWA-Offline; Desktop-Layout.
+- vitest (54 Tests, davon 17 zur Welt): Zahlen, Inhaltsintegrität, Ökonomie, Prestige, Automatisierung, Offline gegen Online, 30 Tage offline, Saves und Migration (v4→v5), Berater; Welt: Atlas-Baum, Verteilung = Gesamtzahl, Modi/Aus/Lagerstätte/Überlast wirken auf `computeRates`, Prioritäten, Modernisierung/Spezialisierung/Infrastruktur, Erkunden → Erschließen → dort bauen, Horizont, Verwaltung, Prestige behält Land, Offline-Erkundung.
+- 41 Playwright-E2E-Tests gegen den Produktionsbuild. Neu in 0.3 – die Abnahmepunkte im Browser:
+  - frisches Spiel: erste Anlage bauen → Schild in der Welt antippen → Detailansicht → Volllast ändert die Energierate messbar (×1,5);
+  - Ebene hinauf → Gebiet erkunden (Echtzeit) → erschließen → betreten → dort bauen → über den Atlas zur ersten Basis zurück;
+  - Regionalverwaltung einschalten → sie erkundet und erschließt selbständig neue Standorte;
+  - alle 9 Maßstabsebenen von Standort bis Multiversum rendern;
+  - ohne WebGL (`--disable-3d-apis`) übernimmt die 2D-Karte, Bauen, Anlagenwahl und Ebenenwechsel funktionieren;
+  - Kontextverlust (`WEBGL_lose_context`) → nach 5 s 2D-Karte, Spiel läuft weiter, keine Konsolenfehler.
 - Visuelle QA: Screenshots aller 12 Ären auf Telefon, Tablet und Desktop in mehreren Presets (`tools/shots.mjs`, Kontaktbögen in `reports/visual-qa/`), vorher/nachher.
 - Browser-Durchlauf des Frühspiels in Echtzeit (frischer, regulärer Spielstand, nur Impuls + Berater-Aktionen + Forschung): Zeitalter 2 nach ca. 5:50 min, keine Laufzeitfehler, Spielstand nicht als Test markiert.
 - Render-Leistungsmatrix (`tools/perf.mjs` → `reports/PERFORMANCE.md`).
-- Balancing-Simulator mit 8 Spielertypen von 10 min bis 365 Tage. Der Bericht liegt in `reports/balance-report.md`, siehe auch [BALANCING.md](BALANCING.md). Phase II hat keine Balancing-Kurven verändert.
+- Balancing-Simulator mit 8 Spielertypen von 10 min bis 365 Tage; die Bots spielen die Welt mit (Erkunden, Erschließen, Modernisieren, Infrastruktur, Spezialisierung). Bericht: `reports/balance-report.md`. Die Welt-Boni wurden nach Messung gegen den Phase-II-Code gedämpft; Abweichungen und Restunterschiede stehen in [BALANCING.md](BALANCING.md#phase-iii-räumliche-wirtschaft-03).
 
 ## Offen / bewusst nicht umgesetzt
 
+- **Welt-Inhalt:** 52 handgesetzte Orte. Es gibt keine prozedural erzeugten weiteren Standorte; ab einer gewissen Größe wachsen vorhandene Standorte durch Verdichtung statt durch neue Orte. Die 3D-Kartenebenen sind stilisiert (Marker, Verbindungen, Transportströme), keine frei begehbaren Planetenoberflächen.
 - **Sprache:** Die Oberfläche gibt es nur auf Deutsch. Texte liegen in den Inhaltsdateien; ein i18n-Layer fehlt.
 - **Cloud-Speicher und Konten:** Es gibt keine. Spielstände sind nur lokal und lassen sich per Export übertragen.
 - **Post-Infinity:** Nach Infinity beginnt der Zyklus von vorn mit stärkeren IP-Upgrades. Eine weitere Ebene mit eigenen Mechaniken (z. B. „Eternity“) gibt es nicht.
 - **Barrierefreiheit:** Es gibt „Bewegung reduzieren“, Tastaturbedienung der Buttons und ARIA-Grundlagen. Ein vollständiger Screenreader-Durchgang wurde nicht gemacht.
-- **Keine Tests auf echten Geräten.** In der Entwicklungsumgebung standen weder iPhone/iPad noch Android-Geräte noch eine Desktop-GPU zur Verfügung. Alle Grafik- und Leistungsprüfungen liefen in headless Chromium mit SwiftShader (Software-Rasterizer) und emulierten Viewports (390×844, 844×390, 1024×768, 1600×900). Hardwareunabhängige Werte (Draw Calls ≤ 135, Dreiecke ≤ 0,58 Mio. bei *Cinematic*, ≤ 0,27 Mio. bei *Medium*) sind gemessen; das 60-FPS-Ziel auf echten Telefonen ist **nicht** verifiziert. Ebenso wurden Safe Areas, Touch-Gesten, Vollbild und Audio nicht auf echter Hardware geprüft.
+- **Keine Tests auf echten Geräten.** In der Entwicklungsumgebung standen weder iPhone/iPad noch Android-Geräte noch eine Desktop-GPU zur Verfügung. Alle Grafik- und Leistungsprüfungen liefen in headless Chromium mit SwiftShader (Software-Rasterizer) und emulierten Viewports (390×844, 844×390, 1024×768, 1600×900). Hardwareunabhängige Werte (Draw Calls ≤ 135, Dreiecke ≤ 0,58 Mio. bei *Cinematic*, ≤ 0,27 Mio. bei *Medium*) sind gemessen; das 60-FPS-Ziel auf echten Telefonen ist **nicht** verifiziert. Ebenso wurden Safe Areas, Touch-Gesten, Vollbild und Audio nicht auf echter Hardware geprüft. Für 0.3 gilt dasselbe: Die gemeldeten Probleme „nur Planetenansicht / kein 3D“ konnten nicht auf den betroffenen Geräten nachgestellt werden. Die Ursachen sind aus Code und Browser-Simulation abgeleitet; dass die 2D-Karte auf genau diesen Geräten einspringt, ist plausibel, aber **nicht auf echter Hardware bestätigt**. Ebenfalls nur emuliert: Touch-Bedienung der Weltschilder (Playwright `hasTouch`).
 - **Audio:** Die Musik ist algorithmisch und nutzt keine Samples. Sie wurde in dieser Umgebung nicht abgehört (kein Audioausgang); geprüft sind nur Fehlerfreiheit und Ablauf.
 
 ## Bekannte Einschränkungen
