@@ -43,6 +43,7 @@
     - Ein 20-s-Gefecht wurde auf 2 Minuten gestreckt (jetzt ehrlicher „Anflug“, dann Echtzeit).
     - In der Sektorkarte liefen Zeilen ineinander.
     - Die 2D-Ersatzansicht war auf Telefonen zu klein.
+    - Explosionen wurden als eckige Flächen gezeichnet (unstrukturierte Punkte). Gefunden bei der Live-Prüfung von 0.4.0; jetzt runde, weiche Lichtblitze.
     - Schiffspreise wurden in einer Ressource berechnet, die vollständig verbraucht wird, und waren damit unbezahlbar. Jetzt zählt die höchste Ressource, die tatsächlich wächst.
 
 ## Was ausdrücklich nicht geprüft werden konnte

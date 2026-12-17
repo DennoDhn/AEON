@@ -197,7 +197,18 @@ export class Battle3D implements BattleRenderer {
     this.boomAge = new Float32Array(nb).fill(9);
     const bg = new THREE.BufferGeometry();
     bg.setAttribute('position', new THREE.BufferAttribute(this.boomPos, 3));
-    const bmat = new THREE.PointsMaterial({ color: 0xffb46a, size: 9, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+    // round, soft flash (untextured points would be drawn as squares)
+    const bc = document.createElement('canvas');
+    bc.width = bc.height = 64;
+    const bx = bc.getContext('2d');
+    if (bx) {
+      const gr = bx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,200,120,0.9)'); gr.addColorStop(0.6, 'rgba(255,110,40,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      bx.fillStyle = gr; bx.fillRect(0, 0, 64, 64);
+    }
+    const btex = new THREE.CanvasTexture(bc);
+    this.off.push(() => btex.dispose());
+    const bmat = new THREE.PointsMaterial({ map: btex, color: 0xffffff, size: 6, sizeAttenuation: true, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, alphaTest: 0.01 });
     this.booms = new THREE.Points(bg, bmat);
     this.booms.frustumCulled = false;
     this.geos.push(bg); this.mats.push(bmat);
@@ -311,7 +322,7 @@ export class Battle3D implements BattleRenderer {
       if (this.boomAge[k]! > 0.9) this.boomPos[k * 3 + 1] = 1e5;
     }
     (this.booms.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-    (this.booms.material as THREE.PointsMaterial).size = 7 + 5 * Math.sin(this.t * 20);
+    (this.booms.material as THREE.PointsMaterial).size = 5 + 1.5 * Math.sin(this.t * 20);
     // camera: slow drift around the centre of the engagement
     if (!this.drag) this.yaw += dt * 0.05;
     const tgt = new THREE.Vector3(0, 0, 0);

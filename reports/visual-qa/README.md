@@ -28,3 +28,4 @@ Aufgenommen mit Playwright, echten Taps und Klicks und emuliertem Touch. Gerende
 | frontier-battle0/1/2.jpg | 3D-Gefechtsansicht (Telefon): Anflug (Live), Vorschau ×16, Ende mit Ergebnis |
 | frontier-d_battle1.jpg | 3D-Gefechtsansicht (Desktop) |
 | frontier-f_battle1.jpg | 2D-Ersatzansicht (Telefon, Weltdarstellung 2D) |
+| frontier-explosions.jpg | Gefechtsansicht: Lichtblitze zerstörter Schiffe (nach Korrektur) |
