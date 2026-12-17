@@ -428,6 +428,110 @@ for (const vp of [{ name: 'Telefon', o: { viewport: { width: 390, height: 844 },
   });
 }
 
+// ---------------------------------------------------------------- cinematic mode
+async function cineCheck(pg, label) {
+  // the exit button must be visible, on top (nothing covers its centre) and inside the viewport
+  return pg.evaluate((lbl) => {
+    const b = document.querySelector('.cine-exit');
+    if (!b) return `${lbl}: kein Beenden-Knopf`;
+    const r = b.getBoundingClientRect();
+    const cs = getComputedStyle(b);
+    if (cs.display === 'none' || Number(cs.opacity) < 0.5 || r.width < 40 || r.height < 40) return `${lbl}: Knopf unsichtbar/zu klein (${cs.display}, ${cs.opacity}, ${r.width}×${r.height})`;
+    if (r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return `${lbl}: Knopf außerhalb des Bildschirms`;
+    const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    if (!top || !(top === b || b.contains(top))) return `${lbl}: Knopf verdeckt von ${top?.className}`;
+    return '';
+  }, label);
+}
+const uiRestored = (pg) => pg.evaluate(() => !document.body.classList.contains('cinematic') && getComputedStyle(document.querySelector('.tabbar')).opacity === '1' && getComputedStyle(document.querySelector('.cine-exit')).display === 'none');
+
+await test('Kinomodus: Ein- und Ausstieg (Knopf, Esc, Kamerafahrt, Ziehen, Sequenz, Panel-Taste)', async () => {
+  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  const p2 = await ctx2.newPage();
+  await p2.goto(BASE);
+  await p2.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await p2.waitForFunction(() => window.aeon.app.world?.kind === '3d', null, { timeout: 20000 });
+  await p2.waitForTimeout(1500);
+  const pose = () => p2.evaluate(() => window.aeon.app.world.rig.pose());
+  // 1) enter via the dock, exit via the button (touch)
+  await p2.waitForFunction(() => { const r = window.aeon.app.world.rig; return !r.flight && Math.abs(r.pose().dist - r.dist) < 0.05; }, null, { timeout: 15000 });
+  const p0 = await pose();
+  await p2.locator('.d-cine').tap();
+  await p2.waitForTimeout(400);
+  let m = await cineCheck(p2, 'Eintritt'); assert(!m, m);
+  await p2.screenshot({ path: SHOTS + 'cinema-phone.png' });
+  await p2.waitForTimeout(4600); // dimmed but still visible
+  m = await cineCheck(p2, 'nach 5 s'); assert(!m, m);
+  await p2.locator('.cine-exit').tap();
+  await p2.waitForTimeout(1600);
+  assert(await uiRestored(p2), 'UI nach Knopf nicht wiederhergestellt');
+  const p1 = await pose();
+  assert(Math.abs(p1.dist - p0.dist) / p0.dist < 0.05 && Math.abs(p1.pitch - p0.pitch) < 0.05, `Kamera nicht zurück: ${JSON.stringify(p0)} → ${JSON.stringify(p1)}`);
+  // 2) exit mid-flight (right after entering)
+  await p2.evaluate(() => window.aeon.app.setCinematic(true));
+  await p2.waitForTimeout(150);
+  await p2.locator('.cine-exit').tap();
+  await p2.waitForTimeout(300);
+  assert(await uiRestored(p2), 'Ausstieg während Kamerafahrt fehlgeschlagen');
+  // 3) dragging the camera pauses the autopilot but keeps the mode consistent
+  await p2.evaluate(() => window.aeon.app.setCinematic(true));
+  await p2.waitForTimeout(500);
+  await p2.mouse.move(200, 420); await p2.mouse.down(); await p2.mouse.move(260, 440, { steps: 6 }); await p2.mouse.up();
+  await p2.waitForTimeout(300);
+  assert(await p2.evaluate(() => document.body.classList.contains('cinematic') && window.aeon.app.world.rig.cinematic), 'Ziehen hinterlässt halben Kinomodus');
+  m = await cineCheck(p2, 'nach Ziehen'); assert(!m, m);
+  // 4) keys other than Esc do not open panels underneath; Esc exits
+  await p2.keyboard.press('b');
+  await p2.waitForTimeout(200);
+  assert(await p2.evaluate(() => document.body.classList.contains('cinematic') && !document.querySelector('.drawer.open')), 'Taste öffnete ein Panel unter dem Kinomodus');
+  await p2.keyboard.press('Escape');
+  await p2.waitForTimeout(300);
+  assert(await uiRestored(p2), 'Esc beendet den Kinomodus nicht');
+  // 5) inside a running sequence: exit button on top, Esc exits, the sequence can still be skipped
+  await p2.evaluate(() => { window.aeon.app.setCinematic(true); window.aeon.app.seq.play({ kind: 'breakthrough', kicker: 'Test', title: 'Sequenz', subtitle: 'x' }, true); });
+  await p2.waitForTimeout(900);
+  m = await cineCheck(p2, 'in Sequenz'); assert(!m, m);
+  await p2.keyboard.press('Escape');
+  await p2.waitForTimeout(300);
+  assert(await p2.evaluate(() => !document.body.classList.contains('cinematic') && getComputedStyle(document.querySelector('.cine-exit')).display === 'none' && window.aeon.app.seq.running), 'Esc in Sequenz beendet den Kinomodus nicht (oder brach die Sequenz ab)');
+  await p2.locator('.seq-skip').click({ timeout: 5000 });
+  await p2.waitForFunction(() => !window.aeon.app.seq.running, null, { timeout: 5000 });
+  await p2.waitForTimeout(700);
+  assert(await uiRestored(p2), 'UI nach Sequenz nicht wiederhergestellt');
+  // 6) a UI request (advisor action, panel) ends the mode cleanly
+  await p2.evaluate(() => window.aeon.app.setCinematic(true));
+  await p2.evaluate(() => window.aeon.app.open('build'));
+  await p2.waitForTimeout(300);
+  assert(await p2.evaluate(() => !document.body.classList.contains('cinematic') && !!document.querySelector('.drawer.open')), 'Panel-Aufruf beendet den Kinomodus nicht');
+  await ctx2.close();
+});
+
+await test('Kinomodus: Desktop (Esc), Vollbild bleibt getrennt, 2D-Karte', async () => {
+  const p2 = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await p2.goto(BASE);
+  await p2.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await p2.waitForTimeout(1200);
+  await p2.keyboard.press('c');
+  await p2.waitForTimeout(400);
+  let m = await cineCheck(p2, 'Desktop'); assert(!m, m);
+  assert(await p2.evaluate(() => !document.fullscreenElement), 'Kinomodus hat Vollbild ausgelöst');
+  await p2.keyboard.press('Escape');
+  await p2.waitForTimeout(300);
+  assert(await uiRestored(p2), 'Esc (Desktop) fehlgeschlagen');
+  await p2.close();
+  const b2 = await chromium.launch({ args: ['--disable-3d-apis', '--disable-webgl'] });
+  const p3 = await (await b2.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage();
+  await p3.goto(BASE);
+  await p3.waitForFunction(() => window.aeon?.app?.world?.kind === '2d', null, { timeout: 20000 });
+  await p3.locator('.d-cine').tap();
+  await p3.waitForTimeout(400);
+  m = await cineCheck(p3, '2D'); assert(!m, m);
+  await p3.locator('.cine-exit').tap();
+  await p3.waitForTimeout(300);
+  assert(await uiRestored(p3), '2D: Ausstieg fehlgeschlagen');
+  await b2.close();
+});
+
 await test('Keine Laufzeitfehler insgesamt', async () => {
   const real = errors.filter((e) => !/GPU stall|GL Driver/.test(e));
   assert(real.length === 0, real.slice(0, 5).join(' | '));

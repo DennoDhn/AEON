@@ -96,6 +96,10 @@ export class App {
   private wsheet!: HTMLElement;
   private actionsEl!: HTMLElement;
   private toastsEl!: HTMLElement;
+  private cineBars!: HTMLElement;
+  private cineExit!: HTMLButtonElement;
+  private cineDim = 0;
+  private cineHinted = false;
   private viewTag!: HTMLElement;
   private focusTag!: HTMLElement;
   private eventEl: HTMLElement | null = null;
@@ -147,7 +151,7 @@ export class App {
     w.onFocus = (name) => this.showFocus(name);
     w.onScene = () => this.renderWorldSheet();
     w.onPins = (p) => this.wui.setPins(p);
-    w.onSelect = (sel) => { if (sel.kind === 'building') this.openFacility(sel.site, sel.id); else this.selectNode(sel.id); };
+    w.onSelect = (sel) => { if (this.cinematic) { this.wakeCineExit(); return; } if (sel.kind === 'building') this.openFacility(sel.site, sel.id); else this.selectNode(sel.id); };
     w.onZoomOut = () => this.wui.goUp();
     w.onNode = () => this.onPlaceChanged();
     this.onPlaceChanged();
@@ -262,9 +266,16 @@ export class App {
       h('div', { class: 'drawer-head' }, this.drawerIcon, this.drawerTitle, h('button', { class: 'icon-btn sm', 'aria-label': 'Schließen', onclick: () => this.close() }, ico('close', 16))),
       this.drawerBody);
     this.toastsEl = h('div', { class: 'toasts', 'aria-live': 'polite' });
-    const cineExit = h('button', { class: 'cine-exit', onclick: () => this.setCinematic(false), 'aria-label': 'Kinomodus verlassen' }, ico('close', 16), h('span', null, 'Kinomodus verlassen'));
+    // cinematic mode chrome lives outside #ui (which it hides): letterbox bars
+    // below, the exit button above everything – never covered, always tappable
+    this.cineBars = h('div', { class: 'cine-bars', 'aria-hidden': 'true' }, h('i', { class: 'top' }), h('i', { class: 'bottom' }));
+    this.cineExit = h('button', { class: 'cine-exit', onclick: () => this.setCinematic(false), 'aria-label': 'Kinomodus beenden', title: 'Kinomodus beenden (Esc)' },
+      ico('close', 18), h('span', { class: 'ce-l' }, 'Kinomodus beenden'), h('kbd', { class: 'ce-k' }, 'Esc'));
+    document.body.append(this.cineBars, this.cineExit);
+    // any touch while cinematic brightens the (always visible) exit button
+    window.addEventListener('pointerdown', (e) => { if (this.cinematic && e.target !== this.cineExit) this.wakeCineExit(); }, { capture: true, passive: true });
     this.wui = new WorldUI(this);
-    this.root.append(this.wui.pinsEl, top, this.wui.bar, this.testFlag, this.guideEl, this.dockEl, this.wsheet, this.viewTag, this.focusTag, this.actionsEl, this.drawer, this.tabbar, this.toastsEl, cineExit);
+    this.root.append(this.wui.pinsEl, top, this.wui.bar, this.testFlag, this.guideEl, this.dockEl, this.wsheet, this.viewTag, this.focusTag, this.actionsEl, this.drawer, this.tabbar, this.toastsEl);
     this.rebuildChips();
     this.renderWorldSheet();
     // swipe down on grip to close
@@ -324,6 +335,7 @@ export class App {
 
   toggleWorldSheet(force?: boolean): void {
     const open = force ?? !this.wsheet.classList.contains('open');
+    if (open && this.cinematic) this.setCinematic(false);
     if (open) { this.renderWorldSheet(); if (isSheetLayout()) this.close(); }
     this.wsheet.classList.toggle('open', open);
     this.dockEl.querySelector('.d-world')?.classList.toggle('on', open);
@@ -382,10 +394,35 @@ export class App {
     this.focusTimer = window.setTimeout(() => this.focusTag.classList.remove('on'), 2600);
   }
 
+  get cinematic(): boolean { return document.body.classList.contains('cinematic'); }
+
+  /**
+   * Cinematic mode (UI hidden, letterbox, camera autopilot) – distinct from
+   * fullscreen, which only hides the browser chrome and keeps the game UI.
+   * Idempotent; leaving restores the UI and the previous camera pose.
+   */
   setCinematic(on: boolean): void {
+    if (on === this.cinematic) return;
     document.body.classList.toggle('cinematic', on);
     this.world?.setCinematic(on);
-    if (on) { this.close(); this.toggleWorldSheet(false); }
+    clearTimeout(this.cineDim);
+    if (on) {
+      this.close();
+      this.toggleWorldSheet(false);
+      this.wakeCineExit();
+      if (!this.cineHinted) { this.cineHinted = true; this.toast(matchMedia('(pointer: coarse)').matches ? 'Kinomodus – oben rechts auf „Beenden“ tippen, um zurückzukehren.' : 'Kinomodus – Esc oder „Beenden“ oben rechts kehrt zurück.', 'info'); }
+    } else {
+      this.cineExit.classList.remove('wake');
+      this.update();
+    }
+  }
+
+  /** the exit button is always visible; after a few seconds it dims, any touch brightens it again */
+  wakeCineExit(): void {
+    if (!this.cinematic) return;
+    this.cineExit.classList.add('wake');
+    clearTimeout(this.cineDim);
+    this.cineDim = window.setTimeout(() => this.cineExit.classList.remove('wake'), 4000);
   }
 
   toggleFullscreen(): void {
@@ -398,6 +435,7 @@ export class App {
   open(id: string): void {
     const p = this.panels.find((x) => x.id === id);
     if (!p) return;
+    if (this.cinematic) this.setCinematic(false); // any UI request ends the cinematic mode
     if (this.current !== p) {
       this.current = p;
       this.drawerBody.replaceChildren(p.el);
@@ -571,6 +609,7 @@ export class App {
 
   /** advisor sheet: all current hints with a reason and a direct action */
   showAdvisor(): void {
+    if (this.cinematic) this.setCinematic(false);
     const s = this.game.state;
     const hints = advise(s, this.game.rates);
     let close: (v: string) => void = () => undefined;
@@ -689,9 +728,12 @@ export class App {
   private onKey(e: KeyboardEvent): void {
     const t = e.target as HTMLElement;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+    // Escape always leaves the cinematic mode first – also during a sequence
+    if (e.key === 'Escape' && this.cinematic) { e.preventDefault(); this.setCinematic(false); return; }
     if (this.seq.running) return;
+    if (this.cinematic && e.key !== 'c') { this.wakeCineExit(); return; }
     if (e.code === 'Space') { e.preventDefault(); this.doPulse(); }
-    else if (e.key === 'Escape') { if (document.body.classList.contains('cinematic')) this.setCinematic(false); else if (this.wsheet.classList.contains('open')) this.toggleWorldSheet(false); else this.close(); }
+    else if (e.key === 'Escape') { if (this.wsheet.classList.contains('open')) this.toggleWorldSheet(false); else this.close(); }
     else if (/^[1-6]$/.test(e.key)) { const p = this.tabs[Number(e.key) - 1]; if (p && p.visible()) this.toggle(p.id); }
     else if (e.key === 'b') this.open('build');
     else if (e.key === 'r') this.open('research');

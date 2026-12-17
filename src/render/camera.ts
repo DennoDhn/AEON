@@ -86,11 +86,32 @@ export class CameraRig {
     this.flyTo({ target: [p.x, p.y + size * 0.35, p.z], dist: Math.max(this.limits.minDist * 1.4, size * 4.8), yaw: this.sYaw + 0.5, pitch: 0.42 }, 1.6, 0.15);
   }
 
+  /** pose before the cinematic mode, restored when it ends */
+  private preCine: CamPose | null = null;
+  /** seconds the autopilot stays paused after the player touched the camera */
+  cinePause = 0;
+
   setCinematic(on: boolean): void {
+    if (on === this.cinematic) return;
     this.cinematic = on;
     this.cineT = 0;
-    if (on && this.presets.length) { this.cineIdx = (this.cineIdx + 1) % this.presets.length; this.flyTo(this.presets[this.cineIdx]!, 3.5, 0.2); }
+    this.cinePause = 0;
+    if (on) {
+      // mid-flight, the pose the player was heading to is the one to return to
+      const base = this.flight ? this.flight.to : this.pose();
+      this.preCine = { ...base, target: [...base.target] as [number, number, number] };
+      if (this.presets.length) { this.cineIdx = (this.cineIdx + 1) % this.presets.length; this.flyTo(this.presets[this.cineIdx]!, 3.5, 0.2); }
+    } else {
+      // leaving works at any moment, also mid-flight: back to where the player was
+      this.flight = null;
+      this.snap();
+      if (this.preCine) this.flyTo(this.preCine, 1.1, 0.08);
+      this.preCine = null;
+    }
   }
+
+  /** a scene change while cinematic: the old pose means nothing in the new scene */
+  forgetCinePose(): void { this.preCine = null; }
 
   update(dt: number, reduced: boolean): void {
     if (this.free) { this.updateFree(dt); return; }
@@ -118,7 +139,9 @@ export class CameraRig {
         f.done?.();
       }
     } else {
-      if (this.cinematic && this.presets.length) {
+      if (this.cinematic && this.cinePause > 0) {
+        this.cinePause -= dt;
+      } else if (this.cinematic && this.presets.length) {
         this.cineT += dt;
         this.yaw += dt * 0.035;
         this.dist *= 1 - dt * 0.004;
@@ -187,7 +210,8 @@ export class CameraRig {
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() });
       this.idle = 0;
       if (this.flight && !this.flight.done) this.cancelFlight();
-      if (this.cinematic) this.cinematic = false;
+      // touching the camera pauses the autopilot; it never silently ends the mode
+      if (this.cinematic) this.cinePause = 8;
     });
     const end = (e: PointerEvent) => {
       const p = pts.get(e.pointerId);

@@ -32,7 +32,8 @@ export class Sequences {
   played = 0;
 
   constructor(private app: App) {
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.active) { e.stopPropagation(); this.skip(); } }, true);
+    // in the cinematic mode, Escape first leaves that mode (handled by the app)
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.active && !this.app.cinematic) { e.stopPropagation(); this.skip(); } }, true);
   }
 
   get running(): boolean { return !!this.active; }

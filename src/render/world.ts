@@ -451,6 +451,7 @@ export class World implements WorldView {
     if (this.bloomPass) { this.bloomPass.radius = sc.bloom.radius; this.bloomPass.threshold = sc.bloom.threshold; }
     this.renderer.toneMappingExposure = sc.exposure;
     this.rig.presets = sc.presets;
+    this.rig.forgetCinePose();
     this.rig.limits = sc.limits;
     if (keepPose) this.rig.setPose({ ...keepPose }, true);
     else if (arrival === 'evolution') {

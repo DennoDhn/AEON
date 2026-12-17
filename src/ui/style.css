@@ -386,12 +386,21 @@ table.t td.n { font-family: var(--mono); text-align: right; }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 body.in-seq #ui > *, body.in-seq .event-card { opacity: 0; pointer-events: none !important; transition: opacity 0.5s; }
 
-/* ---------- cinematic mode ---------- */
-.cine-exit { display: none; }
+/* ---------- cinematic mode ----------
+   distinct from fullscreen: the game UI is hidden, letterbox + autopilot.
+   bars and exit button live outside #ui: the exit is never covered. */
+.cine-exit, .cine-bars { display: none; }
 body.cinematic #ui > * { opacity: 0; pointer-events: none !important; transition: opacity 0.6s; }
-body.cinematic #ui > .cine-exit, body.cinematic #ui > .toasts { opacity: 1; pointer-events: auto !important; }
-body.cinematic .cine-exit { display: inline-flex; position: absolute; top: calc(var(--safe-top) + 12px); right: calc(var(--safe-right) + 12px); align-items: center; gap: 6px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(0, 0, 0, 0.35); color: rgba(255, 255, 255, 0.75); border-radius: 999px; padding: 6px 12px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
-body.cinematic::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 2; box-shadow: inset 0 9vh 0 -1px #000, inset 0 -9vh 0 -1px #000; }
+body.cinematic #ui > .toasts { opacity: 1; }
+body.cinematic #ui > .seq { opacity: 1; }
+body.cinematic #ui > .seq .seq-skip { pointer-events: auto !important; }
+body.cinematic .cine-bars { display: block; position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+.cine-bars i { position: absolute; left: 0; right: 0; height: 9vh; background: #000; }
+.cine-bars .top { top: 0; } .cine-bars .bottom { bottom: 0; }
+body.cinematic .cine-exit { display: inline-flex; position: fixed; z-index: 60; top: calc(var(--safe-top) + 10px); right: calc(var(--safe-right) + 10px); min-height: 44px; align-items: center; gap: 8px; padding: 0 14px 0 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.4); background: rgba(10, 14, 22, 0.78); color: #fff; font-size: 13px; font-weight: 600; letter-spacing: 0.02em; opacity: 0.62; transition: opacity 0.4s, box-shadow 0.4s, border-color 0.4s; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); cursor: pointer; }
+body.cinematic .cine-exit.wake, body.cinematic .cine-exit:hover, body.cinematic .cine-exit:focus-visible { opacity: 1; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08), 0 0 24px -4px var(--accent); }
+.cine-exit kbd { font: inherit; font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.3); color: rgba(255, 255, 255, 0.8); }
+@media (pointer: coarse) { .cine-exit kbd { display: none; } }
 
 /* ---------- advisor ---------- */
 .advice { display: flex; flex-direction: column; gap: 6px; }
