@@ -11,6 +11,7 @@ Ehrlicher Stand dieser Version (0.5.0 – „Awakening“). „Fertig“ heißt:
 - **Artefakte 2.0:** 62 Katalogeinträge in 7 Seltenheiten plus prozedurale Einzelstücke, Funde aus Erkundung, Frontier und Expeditionen mit Schutz gegen Pechsträhnen, 6 Geheimnisse, Fähigkeiten, Ausstellung, Rekonstruktion, Fundsequenz, Archiv-Pavillon in der Welt. Wirtschaftseffekte gedeckelt und gedämpft, Kurve per Bot-Vergleich bewahrt.
 - **Frontier 2.0:** Doktrin (Energie, Ziel, Rückzug, Fähigkeiten), Live-Befehle im Gefecht (deterministisch neu simuliert, offline-fähig), 4 Kommandanten, 4 Fraktionen, Flaggschiffe, Drohnenpatrouillen ab Zeitalter 3, Überfälle.
 - **Spielstand v7** mit Migration von v1–v6.
+- **Stabilität:** Speicherleck beim Szenenwechsel behoben (Material-Texturen, Schattenkarten, szeneneigene Instanz-Geometrien, PMREM-Renderziel); ein E2E-Test prüft, dass Geometrien, Texturen und Shader-Programme über drei Runden durch alle 12 Zeitalter gleich bleiben. Kein Fortschrittsverlust mehr beim Neuladen oder Schließen direkt nach einer Aktion (synchrone Rettungskopie).
 
 **Phase IV – Stabilität, Navigation, Kampagne, Immersion, Frontier (neu in 0.4)**
 - **Spielertest und Befunde:** [USABILITY.md](USABILITY.md) listet zwölf Befunde aus einem Durchlauf mit echten Taps; alle sind behoben und nachgeprüft.
