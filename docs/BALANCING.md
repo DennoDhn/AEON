@@ -156,6 +156,31 @@ Die Kampagne zahlt Belohnungen aus, Frontier Operations zahlen Beute. Vorgabe wa
 - Es gibt keine dauerhaften Multiplikatoren.
 - **Kampfwerte** sind mit einem Paarungs-Simulator abgestimmt: alle 27 Bauarten gegeneinander, gleiche Kosten. Vorher gewannen Railgun- und Panzer-Bauarten fast alles, Laser nichts. Jetzt gewinnt die beste Bauart 21 von 27 Paarungen, die schwächste 7. Die Konter sind per Unit-Test abgesichert.
 
+### Phase V: Artefakte und Frontier 2.0 (0.5)
+
+**Artefakte** bringen dauerhafte Effekte (Ressource, global, Kosten, Erkundungstempo). Vorgabe war wieder,
+die bisherige Kurve zu bewahren. Gemessen wurde mit denselben Bots, Seeds 1–6, einmal mit Artefakten und
+einmal ohne (keine Funde, keine Geheimnisse). Werte: Median der Minute, in der ein Zeitalter erstmals
+erreicht wird, in Klammern wie viele der 6 Seeds es erreichen.
+
+| Bot (Dauer) | Zeitalter | ohne Artefakte | erste Fassung | **0.5 final** (Wirtschaft ×0,6, Erkundung ×0,6, Deckel 40 %) |
+|---|---|---|---|---|
+| active (3 h) | Z4 / Z5 / Z6 | 49 / 54 / 100 (5) | 48 / 53 / 91 (5) | **48 / 53 / 87 (3)** |
+| industrialist (3 h) | Z4 / Z5 / Z6 / Z7 | 44 / 49,5 / 92 / 121 (5) | 43 / 48,5 / 106,5 / 133,5 (6) | **43 / 47,5 / 88 / 114,5 (6)** |
+| optimizer (3 h) | Z4 / Z5 / Z6 / Z7 | 44,5 / 48,5 / 77 (5) / 115 (5) | **38** / 45 / 75 / 114,5 | **44,5 / 49,5 / 74 (5) / 130 (5)** |
+| casual (16 h) | Z4 / Z5 / Z6 / Z7 | 270 / 540 / 597,5 / 849 (4) | 270 / 298 / 584 / 838 (6) | **270 / 298 (4 von 6; 2× 540) / 580,5 / 850,5 (6)** |
+| idle (72 h) | Z2 / Z3 / Z4 / Z5 | 970 / 1456 / 1941 / 2427,5 | 970 / 1456 / 1941 / 2426 | **970 / 1456 / 1941 / 2426,5** |
+
+- Die erste Fassung beschleunigte den optimizer in Zeitalter 4 um 15 %. Mit der Dämpfung liegt er wieder auf dem Wert ohne Artefakte.
+- **casual Zeitalter 5** liegt genau an einer Sitzungsgrenze (270 min = Ende einer Sitzung, 540 min = nächste Sitzung). Ursache war nicht die Produktionsstärke, sondern das schnellere Erkunden (Artefakte mit Erkundungstempo öffnen den nötigen Standort noch in derselben Sitzung): Mit nur dem geheimen Energie-Artefakt blieb Zeitalter 5 bei 540 min, mit Erkundungs-Artefakten (+12 % bis +40 %) fiel es auf ~298 min. Auch nach der Dämpfung kippt die Grenze in 4 von 6 Seeds. Der Bericht von 0.4 (`reports/balance-report.md`) zeigt dieselbe Schwelle schon ohne Artefakte: casual Zeitalter 5 bei 4,8–4,9 h (7-, 30- und 90-Tage-Läufe) und bei 9,0 h (24-h-Lauf). Der 0.5-Wert liegt also innerhalb der bisherigen Streuung; die späteren Zeitalter (Z6, Z7) liegen innerhalb von ±3 % des Werts ohne Artefakte.
+- Die Werte einzelner Seeds streuen auch ohne Änderung um ±15 % (industrialist Z6: 92 ohne, 106,5 mit der ersten Fassung, 88 mit der Dämpfung).
+- Stellschrauben: `ECON_SCALE` und `CAPS` in `engine/relicfx.ts`, Fundchancen `FIND_CHANCE`, `DRY_PITY`, `RARITY_PITY` in `engine/relics.ts`.
+
+**Frontier 2.0** bleibt außerhalb der Wirtschaftskurve:
+- Patrouillen (ab Zeitalter 3, nur Drohnen), Überfälle und Flaggschiffe zahlen in Sekunden des eigenen Nettoeinkommens wie in 0.4; das Flaggschiff zahlt beim ersten Sieg ×1,5, der Kommandant „Koll“ einen kleinen Beuteaufschlag. Es gibt weiterhin keine dauerhaften Multiplikatoren aus Frontier. Der Balancing-Bot spielt Frontier nicht; die Grenzen sind per Unit-Test abgesichert (`tests/frontier.test.ts`).
+
+**Alte Spielstände:** Spielstand v7 migriert v1–v6 (`tests/save.test.ts`, `tests/nav.test.ts`, Profil `oldV1` im E2E-Test). Bisherige Expeditions-Artefakte erscheinen im Katalog mit Seltenheit und Fundgeschichte; ihre Wirkung bleibt unverändert.
+
 ### Stellschrauben bei weiterem Tuning
 
 - Tempo im Spätspiel: `PASSIVE_EXP` (`engine/economy.ts`), `CROSS_LAYER_GAIN`, `IP_GAIN` und `UPGRADE_SQ` (`engine/prestige.ts`).
