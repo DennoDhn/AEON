@@ -1,8 +1,16 @@
 # Projektstatus
 
-Ehrlicher Stand dieser Version (0.4.0 – „Kommando“). „Fertig“ heißt: implementiert, im Spiel erreichbar und durch Unit-, E2E- oder Simulatortests abgedeckt.
+Ehrlicher Stand dieser Version (0.5.0 – „Awakening“). „Fertig“ heißt: implementiert, im Spiel erreichbar und durch Unit-, E2E- oder Simulatortests abgedeckt.
 
 ## Fertig
+
+**Phase V – Awakening (neu in 0.5)** – Umfang, Aufteilung und Nachweise: [PHASE5.md](PHASE5.md)
+- **Bestandsaufnahme:** Echtzeit-Spieltest 60 min mit echten Taps vor und nach den Änderungen (Telefon-Emulation), Bildschirmfotos aller 12 Zeitalter vorher/nachher.
+- **Bedienung:** Kontext-Hauptaktion je Ort; Navigator nur mit der nächsten gesperrten Ebene; Telefon mit einem Hauptpanel, Ereigniskarte als Chip, höchstens zwei Meldungen; Produktionsketten mit Engpässen und Ein-Klick-Behebung; Einsteiger-/Expertenansicht.
+- **Welt:** simulationsgetriebener Verkehr (nur echte Warenflüsse), Bauphasen, sichtbare Modernisierungsstufen 1–5 an allen Modellen, Ankunftskamera auf den größten Bezirk, gedämpfte Farben statt Neon in Zeitalter 1, 2, 6, 8, 11.
+- **Artefakte 2.0:** 62 Katalogeinträge in 7 Seltenheiten plus prozedurale Einzelstücke, Funde aus Erkundung, Frontier und Expeditionen mit Schutz gegen Pechsträhnen, 6 Geheimnisse, Fähigkeiten, Ausstellung, Rekonstruktion, Fundsequenz, Archiv-Pavillon in der Welt. Wirtschaftseffekte gedeckelt und gedämpft, Kurve per Bot-Vergleich bewahrt.
+- **Frontier 2.0:** Doktrin (Energie, Ziel, Rückzug, Fähigkeiten), Live-Befehle im Gefecht (deterministisch neu simuliert, offline-fähig), 4 Kommandanten, 4 Fraktionen, Flaggschiffe, Drohnenpatrouillen ab Zeitalter 3, Überfälle.
+- **Spielstand v7** mit Migration von v1–v6.
 
 **Phase IV – Stabilität, Navigation, Kampagne, Immersion, Frontier (neu in 0.4)**
 - **Spielertest und Befunde:** [USABILITY.md](USABILITY.md) listet zwölf Befunde aus einem Durchlauf mit echten Taps; alle sind behoben und nachgeprüft.
@@ -116,10 +124,11 @@ Ehrlicher Stand dieser Version (0.4.0 – „Kommando“). „Fertig“ heißt: 
   - Umgesetzt: sichtbarer Betriebszustand aller Anlagen und fünf neue Wahrzeichen.
   - Nicht umgesetzt: Die 46 Bauwerksmodelle selbst wurden in Phase IV **nicht** neu modelliert; sie stammen aus Phase II.
   - Kein PBR-Texturpaket.
-- **Frontier Operations** ist ein vertikaler Ausschnitt:
-  - Umfang: 3 Rümpfe, 3 Waffen, 3 Verteidigungen, 3 Formationen, Gefecht und Expedition, endlose Sektoren.
-  - Nicht vorhanden: Flottenaufteilung in mehrere gleichzeitige Einsätze, Bosse, eigene Missionsketten, Wiedergabe älterer Berichte.
-  - Die Kampfwerte sind per Simulator abgestimmt (keine Bauart gewinnt mehr als 21 von 27 Paarungen bei gleichen Kosten), nicht mit Spielern.
+- **Phase V, auf 0.6+ verschoben** (siehe [PHASE5.md](PHASE5.md#4-release-aufteilung)): Ingenieurslabor, prozedurale Welterweiterung, Kreativmodus/Sandbox, Audio 2.0, weitere Sequenzen, dynamische Ereignisse und Post-Infinity-Endspiel, Dev-Tools 3.0, Einzelüberarbeitung der 46 Gebäudemodelle (0.5 bringt Stufen, Bauphasen und Verkehr für alle Modelle; die Grundformen sind die aus 0.4).
+- **Frontier Operations** (0.5):
+  - Umfang: 4 eigene Rümpfe, 3 Waffen, 3 Verteidigungen, 3 Formationen, Doktrin und Live-Befehle, 4 Kommandanten, 4 Fraktionen, Flaggschiffe; Gefecht, Patrouille, Überfall, Expedition; endlose Sektoren.
+  - Nicht vorhanden: mehrere gleichzeitige Einsätze, eigene Missionsketten, Wiedergabe älterer Berichte, Fraktions-Diplomatie.
+  - Die Kampfwerte sind per Simulator abgestimmt, nicht mit Spielern. Der Balancing-Bot spielt Frontier nicht.
 
 - **Welt-Inhalt:** 52 handgesetzte Orte. Es gibt keine prozedural erzeugten weiteren Standorte; ab einer gewissen Größe wachsen vorhandene Standorte durch Verdichtung statt durch neue Orte. Die 3D-Kartenebenen sind stilisiert (Marker, Verbindungen, Transportströme), keine frei begehbaren Planetenoberflächen.
 - **Sprache:** Die Oberfläche gibt es nur auf Deutsch. Texte liegen in den Inhaltsdateien; ein i18n-Layer fehlt.

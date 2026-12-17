@@ -51,3 +51,20 @@
 - Echte Geräte (iOS Safari, Android Chrome, Tablets) und ihre Safe Areas, Gesten-Navigation, Leistung und Akku.
 - Hörtest der Musik und Klänge, weil kein Audioausgang verfügbar war.
 - Beobachtung echter Spieler: Alle Zeiten stammen von Bots oder skriptgesteuerten Taps.
+
+# Phase V (0.5): Bestandsaufnahme und Korrekturen
+
+**Wie getestet wurde:** Echtzeit-Spieltest 60 min mit einem frischen, regulären Spielstand, nur echte
+Taps (Telefon-Emulation 390 × 844, Touch, SwiftShader), einmal mit 0.4.0 und einmal mit 0.5.0; dazu
+Bildschirmfotos aller 12 Zeitalter auf Telefon, Tablet und Desktop und Codeanalyse. Ergebnisse des
+Spieltests: [PHASE5.md](PHASE5.md#3-echtzeit-spieltest-telefon-nur-tippen). Es standen wieder **keine
+echten Geräte** zur Verfügung.
+
+| # | Befund | Korrektur in 0.5 | Nachweis |
+|---|---|---|---|
+| U1 | Nach dem Erkunden ist unklar, was als Nächstes zu tun ist; Erkunden, Erschließen und Bauen liegen nur im Panel „Ort verwalten“. | Kontext-Hauptaktion unter der Ortsleiste: nennt und führt genau den nächsten Schritt aus, mit Fortschrittsbalken während der Erkundung und Begründung, wenn nichts geht. | `tests/context.test.ts` (6), E2E „Kontext-Hauptaktion (Telefon) …“ mit echten Taps |
+| U2 | Der Navigator listet alle gesperrten Maßstabsebenen bis zum Multiversum. | Nur die nächste gesperrte Ebene wird gezeigt, die übrigen als eine Zeile. | E2E „Navigation (Telefon) …“ |
+| U3 | Auf dem Telefon verdecken mehrere Menüs gleichzeitig die Welt (Ereigniskarte über dem offenen Panel, gestapelte Meldungen). | Ein Hauptpanel; die Ereigniskarte wird bei offenem Panel zum Chip; höchstens zwei Meldungen. | Bildschirmfotos Telefon, E2E „UI-Stabilität“ (0 px) |
+| U4 | Meldungen überdecken auf dem Telefon die Ortsleiste. | Meldungen sitzen über den Aktionsknöpfen statt unter der Ortsleiste. | Bildschirmfotos Telefon |
+| U5 | Wo eine Produktionskette stockt, ist nur aus der Multiplikator-Tabelle ablesbar. | Panel „Produktionsketten“: Engpässe zuerst, gedrosselte Verbraucher mit Effizienz, „+1 Erzeuger“. | E2E „Ansicht (Telefon) …“ öffnet das Panel; Bildschirmfotos Telefon/Desktop |
+| U6 | Neue Spieler sehen früh Expertenwerkzeuge (Spezialisierung, Verlagern, Multiplikatoren). | Einsteigeransicht bis Zeitalter 3 oder zum ersten Prestige, umschaltbar in den Einstellungen; ein Hinweis nennt, dass etwas ausgeblendet ist. | E2E „Ansicht (Telefon) …“ |

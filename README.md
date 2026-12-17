@@ -4,6 +4,13 @@
 
 AEON ist ein kosmisches Incremental-Game. Es beginnt mit einem einzelnen Energiefunken und führt über zwölf Zeitalter bis jenseits der Unendlichkeit. Das Spiel läuft vollständig im Browser, ist als PWA offline spielbar und kommt ohne Werbung, Mikrotransaktionen oder Energiesperren aus.
 
+**Version 0.5 „Awakening“:**
+- Jeder Ort nennt seinen nächsten Schritt: Die Ortsleiste trägt eine Hauptaktion (Erkunden, Erschließen, Bauen, Ausbauen, Modernisieren, Betreten), und die **Produktionsketten** zeigen Erzeuger, Verbraucher und Engpässe je Ressource mit Ein-Klick-Behebung.
+- Einsteigeransicht bis Zeitalter 3, danach (oder auf Wunsch) die volle Expertenansicht.
+- **Artefakte 2.0:** 62 Artefakte in 7 Seltenheiten plus prozedurale Einzelstücke, Katalog mit Fundhinweisen, Fundgeschichte, Rekonstruktion, Geheimnisse, Ausstellung an einem Standort und ein Archiv-Pavillon in der Welt.
+- **Frontier 2.0:** Kommando-Doktrin (Energieverteilung, Zielpriorität, Rückzug, Fähigkeiten), Live-Befehle mitten im Gefecht, Kommandanten, Fraktionen, Flaggschiffe, Drohnenpatrouillen ab Zeitalter 3.
+- Lebendige Welt: Transporte folgen den echten Warenflüssen, Modernisierungsstufen und Bauphasen sind an den Anlagen sichtbar, ruhigere Farben statt Neon.
+
 **Version 0.4 „Kommando“:**
 - Stabile Oberfläche: Knöpfe bewegen sich auch bei rasenden Zahlen nicht mehr.
 - Ein Kinomodus, der sich immer verlassen lässt.
@@ -56,12 +63,13 @@ Für die E2E-Tests muss Playwright mit Chromium verfügbar sein. `tools/pw.mjs` 
 | Errungenschaften | 306, davon 10 geheim |
 | Megaprojekte | 11, mehrstufig |
 | Ereignisse | 19, mit Entscheidungen |
-| Expeditionen | prozedurale Sternkarte, Kolonisierung, Artefakte |
+| Expeditionen | prozedurale Sternkarte, Kolonisierung |
+| Artefakte | 62 in 7 Seltenheiten (Gewöhnlich … Transzendent) plus prozedurale Einzelstücke; Funde aus Erkundung, Frontier und Expeditionen, 6 Geheimnisse; Effekte mit Deckel, aktive Fähigkeiten, Ausstellung, Rekonstruktion |
 | Automatisierung | Autokäufer (smart, Reserve, Zielschutz), Auto-Forschung, Auto-Zeitalter, Auto-Prestige und ein visueller Regel-Editor (WENN … UND/ODER … DANN … BIS Reserve) |
 | Welt | 52 Orte auf 8 Maßstabsebenen, Lagerstätten, Infrastruktur, Spezialisierung, Modernisierung, Verwaltung je Ebene; 3D-Ansicht je Maßstab und 2D-Karte als Ausweichdarstellung |
 | 3D-Engine | 12 Ära-Szenen, 46 prozedurale Bauwerkstypen mit beweglichen Teilen, Instancing + LOD, Megaprojekte sichtbar, 6 Qualitätspresets |
 | Kampagne | 15 Kapitel × 3 Hauptmissionen + Nebenmissionen, 5 Langzeitziele, 4 wiederholbare Aufgaben; überspringbar, ausblendbar |
-| Frontier Operations | optionaler PvE-Modus ab Zeitalter 5: 3 Rümpfe × 3 Waffen × 3 Verteidigungen, 3 Formationen, endlose Sektoren, Gefechte (2–10 min) und Expeditionen (10–60 min), Bauteilstufen Mk I–IV, 3D-Gefechtsansicht |
+| Frontier Operations | optionaler PvE-Modus: Drohnenpatrouillen ab Zeitalter 3, Flotte ab Zeitalter 5; 4 Rümpfe (Drohne, Korvette, Fregatte, Kreuzer) × 3 Waffen × 3 Verteidigungen, 3 Formationen, Kommando-Doktrin und Live-Befehle, 4 Kommandanten, 4 Fraktionen, Flaggschiff alle 5 Sektoren, Gefechte, Überfälle, Expeditionen, Bauteilstufen Mk I–IV, 3D-Gefechtsansicht |
 | Inszenierung | Filmsequenzen (Evolution, Durchbruch, Megaprojekt, Kolonie, Prestige, Reality, Infinity), Kinomodus, Klanglandschaft je Zeitalter, dynamische Musik |
 
 ## Bedienung in Kürze
@@ -72,10 +80,13 @@ Für die E2E-Tests muss Playwright mit Chromium verfügbar sein. `tools/pw.mjs` 
 - **Weltdarstellung:** *Einstellungen → Weltdarstellung* schaltet zwischen 3D und 2D-Karte. Ohne WebGL2 oder bei wiederholten Grafikfehlern wechselt das Spiel selbst auf die 2D-Karte.
 - **Kampagne:** Das Band oben zeigt die aktuelle Mission mit Fortschritt; Antippen führt direkt zum passenden Menü oder Ort und hebt das Bedienelement hervor. „Mehr → Kampagne“ zeigt alle Missionen, Langzeitziele und wiederholbaren Aufgaben, mit Überspringen und Ausblenden.
 - **Navigation:** Welt-Dock „Karte“: Zur Basis, Ebene hinauf, Merken, Zuletzt besucht, Suche (Orte und eigene Anlagen), Neu freigeschaltet, Maßstabsleiter, Baum. „Kamera“: Ansichten, Fokus, Kino, Vollbild. Die Ortsleiste oben hat klickbare Pfadglieder.
-- **Frontier Operations** (ab Zeitalter 5, „Mehr → Frontier“): Schiffe bauen, Formation wählen, Sektor wählen (Siegchance wird angezeigt, riskante Gefechte fragen nach), Gefecht oder Expedition starten. „Gefecht ansehen“ öffnet die 3D-Ansicht (Pause, ×1/×4/×16, Live, Zum Ende, Schließen oder Esc). Eine Niederlage kostet nur Schiffe.
+- **Hauptaktion:** Der Knopf unter der Ortsleiste führt den nächsten sinnvollen Schritt am aktuellen Ort aus. Ist er nicht möglich, nennt er den Grund und öffnet den Ort.
+- **Produktionsketten** („Mehr → Produktionsketten“): je Ressource Erzeuger links, Verbraucher rechts, Engpässe zuerst; „+1 …“ baut den passenden Erzeuger.
+- **Artefakte** („Mehr → Artefakte“): Inventar, Katalog, Fundgeschichte; Fähigkeiten einsetzen, Artefakte an einem erschlossenen Standort ausstellen, aus Fragmenten rekonstruieren.
+- **Frontier Operations** (Patrouillen ab Zeitalter 3, Flotte ab Zeitalter 5, „Mehr → Frontier“): Schiffe bauen, Kommandant und Doktrin wählen, Sektor wählen (Siegchance wird angezeigt, riskante Gefechte fragen nach), Gefecht, Überfall oder Expedition starten. Im laufenden Gefecht lassen sich Energie, Ziel, Fähigkeit und Rückzug live ändern. „Gefecht ansehen“ öffnet die 3D-Ansicht (Pause, ×1/×4/×16, Live, Zum Ende, Schließen oder Esc). Eine Niederlage kostet nur Schiffe.
 - **Berater:** Das Band oben zeigt den wichtigsten Hinweis aus deinem Spielstand (Engpass, volles Lager, nächstes Ziel mit Restzeit, lohnende Forschung, Prestige …). Antippen zeigt alle Hinweise mit Begründung und direkter Aktion (Taste A).
 - **Prestige:** Jede Ebene zeigt vor dem Zurücksetzen, was verloren geht und was bleibt. Vor jedem Prestige wird automatisch ein Wiederherstellungspunkt angelegt.
-- **Einstellungen:** Notation (kompakt, wissenschaftlich, Ingenieur, Buchstaben), Grafikqualität (Auto, Eco … Kino), Auflösung, FPS-Limit, Energiesparmodus, Filmsequenzen (Voll/Kurz/Aus), Berater, Lautstärkeregler, Spielstände, Export/Import.
+- **Einstellungen:** Notation (kompakt, wissenschaftlich, Ingenieur, Buchstaben), Grafikqualität (Auto, Eco … Kino), Auflösung, FPS-Limit, Energiesparmodus, Filmsequenzen (Voll/Kurz/Aus), Ansicht (Automatisch/Einsteiger/Experte), Berater, Lautstärkeregler, Spielstände, Export/Import.
 - **Entwicklerwerkzeuge:** Unter *Einstellungen → Über* siebenmal auf die Versionsnummer tippen. Jede Spielstand-Aktion legt vorher einen Wiederherstellungspunkt an und markiert den Spielstand dauerhaft als **TEST**. Es gibt einen eigenen Test-Slot. Die Bereiche *Grafik & Welt* und *Sequenzen & Audio* wirken nur auf Darstellung und Ton und lassen den Spielstand unverändert.
 
 ## Projektstruktur

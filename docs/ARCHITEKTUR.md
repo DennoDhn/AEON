@@ -160,6 +160,28 @@ Die Welt ist eine eigene Render-Engine auf Three.js. Sie zeigt den Spielstand, i
   - **Darstellung.** `render/battle.ts` spielt nur die Zeitleiste ab. `Battle3D` hat einen eigenen kleinen WebGL-Renderer (instanzierte Schiffe je Staffel, Strahlen, Geschosse und Raketen je Schadenstyp, Fresnel-Schilde, Explosionen, Drehen per Ziehen); die Welt pausiert so lange. `Battle2D` ist die Canvas-Ansicht für Geräte ohne WebGL2 oder für die 2D-Karte.
   - **Wiedergabe.** Live folgt der Spielzeit: erst der Anflug, dann das Gefecht in Echtzeit. ×4, ×16 und „Zum Ende“ sind eine Vorschau; die Beute kommt trotzdem erst zum Einsatzende.
 
+## Phase V: Awakening (0.5)
+
+- **Kontext-Hauptaktion** (`engine/context.ts`, `ui/worldui.ts`):
+  - `contextAction(s, node)` liefert genau einen nächsten Schritt je Ort (`explore`, `open`, `enter`, `build`, `expand`, `modernize`, `manage`, `wait`) mit `ok` und Begründung.
+  - `runContext()` ruft dieselben Engine-Funktionen auf wie die Panels (`startScan`, `openSite`, `buyBuilding` …); es gibt keinen Sonderweg.
+  - Auf Kartenebenen zeigt die Aktion auf einen Ort darunter (erkunden, erschließen) oder betritt den Standort mit den meisten Anlagen.
+- **Produktionsketten** (`ui/panels/chains.ts`): liest nur `game.rates` (`bOut`, `bCons`, `eff`, `net`) und den Spielstand; „+1 Erzeuger“ nutzt `buyBuilding`. Engpass = negatives Netto oder gedrosselte Verbraucher (`eff < 0,95`).
+- **Einsteiger-/Expertenansicht** (`ui/panel.ts` `simpleUi`, `markExpert`): Nach jedem `build()` markiert die Basisklasse bekannte Expertenabschnitte (Titel und Geschwister bis zum nächsten Titel) und Expertentabs mit `x-only`; die Körperklasse `ui-simple` blendet sie per CSS aus. Die Panels selbst kennen den Modus nicht.
+- **Lebendige Welt** (`render/traffic.ts`, `render/kit.ts`):
+  - Verkehr: Routen kommen aus `siteFlows` (nur eingeschaltete Gruppen mit Ausstoß), das Gewicht folgt dem Logarithmus des Flusses; höchstens 48 Fahrzeuge als zwei instanzierte Meshes.
+  - Bauphasen und Modernisierungsstufen: `ModelBuilder.add(..., stage)` schreibt ein `aStage`-Attribut; der Shader blendet Teile oberhalb der Stufe der Gruppe aus (keine CPU-Arbeit je Bild). Bodenanlagen bekommen gemeinsame Ausbauteile (`siteUpgrades`), Raumanlagen `orbitalUpgrades`, fünf Modelle eigene Teile.
+- **Artefakte 2.0** (`content/relics.ts`, `engine/relicfx.ts`, `engine/relics.ts`, `ui/panels/relics.ts`, `render/archive.ts`):
+  - `relicfx.ts` ist rein (keine Engine-Importe): Definitionen, prozedurale Einzelstücke (`procRelic`, deterministisch aus der ID), Stufen-Skalierung, Summen mit Deckel (`CAPS`), Dämpfung der Wirtschaftseffekte (`ECON_SCALE`).
+  - `relics.ts` würfelt Funde (`rollFind`: Fundchance je Quelle, Trockenserien-Schutz, Seltenheits-Schutz), prüft Geheimnisse alle 5 s, verwaltet Fähigkeiten, Ausstellung und Rekonstruktion. Es hängt sich über `worldHooks.onScanDone` und `frontierHooks.onWin` ein, damit `world.ts` und `frontier.ts` es nicht importieren (keine Zyklen).
+  - Wirkung: `modifiers.ts` faltet die Summen als Quelle „Artefaktsammlung“ in log10 ein (keine Multiplikation untereinander, also keine Kaskaden); Erkundungstempo in `scanTime`, Ausstellung als Faktor in `groupMul`.
+  - Spielstand v7 (`relics`); die Migration 6→7 übernimmt bisherige Expeditions-Artefakte in die Fundgeschichte.
+- **Frontier 2.0** (`engine/frontier.ts`, `ui/panels/frontier.ts`, `ui/battle.ts`):
+  - `simulate(mine, foe, formation, seed, cfg)` bekommt Doktrin (`orders`: Energie w/s/e, Ziel, Rückzugsschwelle, Fähigkeit, Automatik), Befehle (`cmds`: Tick + Änderung), Kommandant und Fraktion.
+  - **Live-Befehle** werden mit dem aktuellen Tick an `op.cmds` angehängt; `issue()` simuliert den Einsatz aus Seed und allen Befehlen neu. Gespeichert werden nur Befehle, nie die Zeitleiste – das Ergebnis ist offline und nach dem Neuladen identisch.
+  - Rückzug: Schiffe, die sich zurückziehen, feuern nicht und nehmen weniger Schaden; der Einsatz endet mit `retreat`.
+  - Sektoren tragen eine Fraktion mit Taktik; jeder 5. Sektor hat ein Flaggschiff (`dread`, nur Gegner). Patrouillen (ab Zeitalter 3) schicken nur Drohnen.
+
 ## Audio (`audio/engine.ts`)
 
 Vollständig prozedural mit Web Audio – es werden keine Audiodateien verwendet, rechtlich gibt es daher nichts zu lizenzieren.
