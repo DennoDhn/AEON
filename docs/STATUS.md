@@ -106,6 +106,7 @@ Ehrlicher Stand dieser Version (0.5.0 – „Awakening“). „Fertig“ heißt:
 - 11 Testprofile: frisch, 10 min, 1 h, 1 Tag, 1 Woche, fortgeschritten, alle Zeitalter, Endgame, Extrem, beschädigt und alter v1-Stand.
 
 **Qualitätssicherung**
+- **Stand 0.5.0:** vitest 112/112 bestanden, Playwright-E2E 54/54 bestanden (vollständiger Lauf gegen den finalen Produktionsbuild, SwiftShader). Die folgenden Zeilen beschreiben, was in früheren Versionen hinzukam.
 - vitest (54 Tests, davon 17 zur Welt): Zahlen, Inhaltsintegrität, Ökonomie, Prestige, Automatisierung, Offline gegen Online, 30 Tage offline, Saves und Migration (v4→v5), Berater; Welt: Atlas-Baum, Verteilung = Gesamtzahl, Modi/Aus/Lagerstätte/Überlast wirken auf `computeRates`, Prioritäten, Modernisierung/Spezialisierung/Infrastruktur, Erkunden → Erschließen → dort bauen, Horizont, Verwaltung, Prestige behält Land, Offline-Erkundung.
 - 41 Playwright-E2E-Tests gegen den Produktionsbuild. Neu in 0.3 – die Abnahmepunkte im Browser:
   - frisches Spiel: erste Anlage bauen → Schild in der Welt antippen → Detailansicht → Volllast ändert die Energierate messbar (×1,5);
