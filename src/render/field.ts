@@ -31,6 +31,11 @@ export function footprint(kind: string): number {
   const bb = modelGeometry(kind, 0.3).boundingBox!;
   return Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2;
 }
+/** shared model geometry from the cache (owned by no scene, freed by clearGeometryCache) */
+export function isCachedGeometry(g: THREE.BufferGeometry): boolean {
+  for (const c of geoCache.values()) if (c === g) return true;
+  return false;
+}
 export function clearGeometryCache(): void {
   for (const g of geoCache.values()) g.dispose();
   geoCache.clear();

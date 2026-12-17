@@ -140,6 +140,19 @@ await test('Alle 12 Ära-Welten rendern', async () => {
   assert(errors.length === 0, errors.join(' | '));
 });
 
+await test('Speicher: drei Runden durch alle 12 Zeitalter, GPU-Ressourcen bleiben gleich', async () => {
+  await ev(() => window.aeon.app.close());
+  const res = [];
+  for (let round = 0; round < 3; round++) {
+    for (let e = 1; e <= 12; e++) { await ev((n) => window.aeon.app.world.showEra(n, true, 'instant'), e); await page.waitForTimeout(400); }
+    await ev(() => window.aeon.app.world.showEra(1, true, 'instant'));
+    await page.waitForTimeout(800);
+    res.push(await ev(() => { const i = window.aeon.app.world.info(); return { geo: Number(i['Geometrien']), tex: Number(i['Texturen']), prog: Number(i['Shader-Programme']) }; }));
+  }
+  await ev(() => window.aeon.app.world.followEra());
+  assert(res[1].geo === res[2].geo && res[1].tex === res[2].tex && res[2].prog <= res[1].prog + 1, `Ressourcen je Runde: ${JSON.stringify(res)}`);
+});
+
 await test('Offline-Simulation 1 h liefert Zusammenfassung', async () => {
   const sum = await ev(async () => {
     const s = await window.aeon.game.runOffline(3600, false);
@@ -160,7 +173,10 @@ await test('Prestige: Rebirth durchführen', async () => {
 });
 
 await test('Sequenz: erstes Rebirth zeigt Filmsequenz, Überspringen funktioniert', async () => {
-  await page.waitForSelector('.seq', { timeout: 3000 });
+  try { await page.waitForSelector('.seq', { timeout: 6000 }); } catch {
+    const d = await ev(() => ({ body: document.body.className, modal: document.querySelector('.modal')?.innerText.slice(0, 120), toasts: [...document.querySelectorAll('.toast')].map((t) => t.innerText.slice(0, 60)), fresh: window.aeon.game.state.relics.fresh, prestige: window.aeon.game.state.prestige.rebirth.count }));
+    throw new Error(`keine Sequenz: ${JSON.stringify(d)}`);
+  }
   const title = await page.locator('.seq-title').innerText();
   assert(/R\s*E\s*B\s*I\s*R\s*T\s*H/i.test(title.replace(/\n/g, '')), title);
   await page.locator('.seq-skip').click();

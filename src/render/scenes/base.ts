@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { BUILDINGS } from '../../content/buildings';
 import type { CamLimits, CamPose } from '../camera';
 import { disposeObject, materialSet, type Palette, type SharedUniforms } from '../kit';
-import { ModelField } from '../field';
+import { ModelField, isCachedGeometry } from '../field';
 import { Landmark, type LandmarkState } from '../landmark';
 import { Streams } from '../fx';
 import { Traffic, type Route } from '../traffic';
@@ -100,7 +100,7 @@ export abstract class EraScene {
   fields: ModelField[] = [];
   mats: THREE.Material[] = [];
   protected ctx!: Ctx;
-  private env: THREE.Texture | null = null;
+  private env: THREE.WebGLRenderTarget | null = null;
   shownSlots = 0;
   /** arrival framing: look outward from the centre (bright star / black hole stays behind the camera) */
   protected frameOutward = false;
@@ -289,10 +289,12 @@ export abstract class EraScene {
     k.lookAt(0, 0, 0);
     s.add(k);
     const pm = new THREE.PMREMGenerator(this.ctx.renderer);
-    this.env = pm.fromScene(s, 0.03).texture;
+    // keep the render target itself: its texture is only freed through renderTarget.dispose()
+    this.env?.dispose();
+    this.env = pm.fromScene(s, 0.03);
     pm.dispose();
     disposeObject(s);
-    this.scene.environment = this.env;
+    this.scene.environment = this.env.texture;
   }
 
   setPixelRatio(pr: number): void {
@@ -315,15 +317,27 @@ export abstract class EraScene {
     for (const l of this.landmarks.values()) l.dispose();
     this.shrine?.dispose();
     this.shrine = null;
+    // textures a material owns (maps, shader uniforms); render-target textures belong to the pipeline
+    const freeTex = (v: unknown) => { const t = v as THREE.Texture | null; if (t && t.isTexture && !(t as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture) t.dispose(); };
+    const freeMat = (x: THREE.Material) => {
+      for (const v of Object.values(x)) freeTex(v);
+      const u = (x as THREE.ShaderMaterial).uniforms;
+      if (u) for (const k of Object.keys(u)) freeTex(u[k]?.value);
+      x.dispose();
+    };
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       // shared model geometries live in the cache; dispose only scene-owned ones
-      if (m.geometry && !(o as THREE.InstancedMesh).isInstancedMesh) m.geometry.dispose();
+      if (m.geometry && !isCachedGeometry(m.geometry)) m.geometry.dispose();
+      if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
       const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-      if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
+      if (Array.isArray(mat)) mat.forEach(freeMat); else if (mat) freeMat(mat);
+      const l = o as THREE.DirectionalLight;
+      if (l.isLight && l.shadow) l.shadow.dispose();
     });
-    for (const m of this.mats) m.dispose();
+    for (const m of this.mats) freeMat(m);
     this.env?.dispose();
+    this.env = null;
     this.scene.clear();
   }
 }
