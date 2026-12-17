@@ -5,6 +5,7 @@ import { createState } from '../src/engine/state';
 
 import {
   STARTER_DESIGNS, buildUnits, frontierRes, canLaunch, finish, frontierUnlocked, hangarCap, launch, predict, resolve, rewardSeconds, sector, secondsOf, simulate, type Design,
+  DEFAULT_ORDERS, approachTime, canCommand, issue,
 } from '../src/engine/frontier';
 import { deserialize, serialize } from '../src/save/serialize';
 
@@ -38,8 +39,16 @@ describe('frontier mechanics', () => {
     const msl = D('frigate', 'missiles', 'armor');
     expect(fight(msl, D('frigate', 'missiles', 'pd'))).toBeLessThan(fight(msl, armorFoe));
   });
-  it('sector difficulty rises steadily', () => {
-    for (let seed = 1; seed <= 40; seed++) for (let n = 1; n < 12; n++) expect(sector(seed * 7919, n + 1).threat, `seed ${seed} n ${n}`).toBeGreaterThan(sector(seed * 7919, n).threat);
+  it('sector difficulty rises steadily; flagship sectors are a step above their neighbours', () => {
+    for (let seed = 1; seed <= 40; seed++) for (let n = 1; n < 14; n++) {
+      const a = sector(seed * 7919, n), b = sector(seed * 7919, n + 1);
+      if (b.boss) expect(b.threat, `seed ${seed} n ${n}`).toBeGreaterThan(a.threat);
+      else if (!a.boss) expect(b.threat, `seed ${seed} n ${n}`).toBeGreaterThan(a.threat);
+      // after a boss the regular curve continues above the sector before the boss
+      else expect(b.threat).toBeGreaterThan(sector(seed * 7919, n - 1).threat);
+    }
+    expect(sector(1, 5).stacks.some((x) => x.boss)).toBe(true);
+    expect(sector(1, 4).stacks.some((x) => x.boss)).toBe(false);
   });
 });
 
@@ -124,8 +133,86 @@ describe('frontier operations', () => {
     const bad = JSON.parse(raw);
     bad.frontier = { designs: 'x', units: { d_lance: -5 }, op: { squads: [{ design: 'nope', n: 3 }], seed: 1 } };
     const u = deserialize(JSON.stringify(bad));
-    expect(u.frontier.designs.length).toBe(3);
+    expect(u.frontier.designs.length).toBe(STARTER_DESIGNS.length);
     expect(u.frontier.op).toBeNull();
     expect(Big.ZERO).toBeTruthy();
+  });
+});
+
+describe('Frontier 2.0 – tactical command', () => {
+  const fleet = () => [{ design: STARTER_DESIGNS[1]!, n: 10, tier: 1 }, { design: STARTER_DESIGNS[2]!, n: 6, tier: 1 }, { design: STARTER_DESIGNS[3]!, n: 3, tier: 1 }];
+  const foeOf = (n: number) => sector(42, n).stacks;
+  it('orders change the outcome (energy distribution, target priority)', () => {
+    const base = simulate(fleet(), foeOf(4), 'line', 9);
+    const atk = simulate(fleet(), foeOf(4), 'line', 9, { orders: { ...DEFAULT_ORDERS, power: { w: 2, s: 0.5, e: 0.5 } } });
+    const def = simulate(fleet(), foeOf(4), 'line', 9, { orders: { ...DEFAULT_ORDERS, power: { w: 0.5, s: 2, e: 0.5 } } });
+    const hist = (r: typeof base) => JSON.stringify(r.frames.map((f) => f.alive));
+    expect(hist(atk)).not.toBe(hist(base));
+    expect(hist(def)).not.toBe(hist(base));
+    // attack power ends the fight sooner, shield power loses fewer ships
+    expect(atk.ticks).toBeLessThanOrEqual(base.ticks);
+    const weak = simulate(fleet(), foeOf(4), 'line', 9, { orders: { ...DEFAULT_ORDERS, target: 'weakest' } });
+    expect(JSON.stringify(weak.frames.map((f) => f.alive))).not.toBe(JSON.stringify(base.frames.map((f) => f.alive)));
+  });
+  it('commands apply at their tick and are deterministic; history before the command is unchanged', () => {
+    const cfg = { orders: { ...DEFAULT_ORDERS, autoAbility: false } };
+    const a = simulate(fleet(), foeOf(6), 'line', 5, cfg);
+    const b = simulate(fleet(), foeOf(6), 'line', 5, { ...cfg, cmds: [{ t: 20, k: 'ability' as const }] });
+    const c = simulate(fleet(), foeOf(6), 'line', 5, { ...cfg, cmds: [{ t: 20, k: 'ability' as const }] });
+    expect(JSON.stringify(b)).toBe(JSON.stringify(c));
+    expect(JSON.stringify(a.frames.slice(0, 20))).toBe(JSON.stringify(b.frames.slice(0, 20)));
+    expect(b.uses).toEqual([20]);
+  });
+  it('retreat threshold ends the fight early and keeps survivors', () => {
+    const r = simulate([{ design: STARTER_DESIGNS[2]!, n: 12, tier: 1 }, { design: STARTER_DESIGNS[3]!, n: 4, tier: 1 }], foeOf(9), 'line', 3, { orders: { ...DEFAULT_ORDERS, retreat: 50 } });
+    expect(r.retreat).toBe(true);
+    expect(r.won).toBe(false);
+    expect(r.stacks.filter((x) => x.side === 0).reduce((a, x) => a + x.n, 0)).toBeGreaterThan(0);
+    const noRetreat = simulate([{ design: STARTER_DESIGNS[2]!, n: 12, tier: 1 }, { design: STARTER_DESIGNS[3]!, n: 4, tier: 1 }], foeOf(9), 'line', 3);
+    expect(noRetreat.ticks).toBeGreaterThan(r.ticks);
+  });
+  it('drone patrols open in era 3 and only send drones', () => {
+    const s = createState(4, 0);
+    s.era = 3; s.stats.maxEra = 3;
+    expect(frontierUnlocked(s)).toBe(true);
+    expect(canLaunch(s, 1, 'battle').ok).toBe(false);
+    s.res.energy = Big.fromNumber(1e9);
+    const res = frontierRes(s).res;
+    s.res[res] = Big.fromNumber(1e12);
+    expect(buildUnits(s, 'd_lance', 2)).toBe(0); // corvettes need era 5
+    expect(buildUnits(s, 'd_wasp', 14)).toBeGreaterThan(5);
+    const op = launch(s, 'patrol', 1)!;
+    expect(op).toBeTruthy();
+    s.time.played = op.end;
+    const rep = resolve(s)!;
+    expect(rep.kind).toBe('patrol');
+    if (rep.won) expect(s.frontier.patrol).toBe(1);
+  });
+  it('active command during a running battle re-simulates and saves', () => {
+    const s = adv();
+    const res = frontierRes(s).res;
+    s.res[res] = secondsOf(s, 7200).amt;
+    buildUnits(s, 'd_lance', 10); buildUnits(s, 'd_warden', 8); buildUnits(s, 'd_hammer', 4);
+    const op = launch(s, 'battle', 1)!;
+    s.time.played = op.start + approachTime(op) + 2;
+    expect(canCommand(s).ok).toBe(true);
+    expect(issue(s, { k: 'power', v: { w: 2, s: 0.5, e: 0.5 } })).toBe(true);
+    expect(issue(s, { k: 'power', v: { w: 3, s: 0, e: 0 } })).toBe(false);
+    expect(s.frontier.op!.cmds!.length).toBe(1);
+    const t = deserialize(serialize(s));
+    expect(t.frontier.op!.result.ticks).toBe(s.frontier.op!.result.ticks);
+    expect(t.frontier.op!.cmds!.length).toBe(1);
+  });
+  it('raids last at most 90 s, bosses pay more on first clear', () => {
+    const s = adv();
+    s.frontier.cleared = 5;
+    const res = frontierRes(s).res;
+    s.res[res] = secondsOf(s, 7200).amt;
+    buildUnits(s, 'd_warden', 10);
+    const op = launch(s, 'raid', 3)!;
+    expect(op.result.ticks).toBeLessThanOrEqual(90);
+    const mk = (n: number) => ({ kind: 'battle' as const, sector: n, start: 0, end: 0, squads: [], tiers: [], formation: 'line' as const, seed: 0, result: { won: true, ticks: 0, stacks: [], frames: [] } });
+    s.frontier.cleared = 4;
+    expect(rewardSeconds(s, mk(5))).toBeGreaterThan(rewardSeconds(s, mk(6)) * 0.9 * 1.3);
   });
 });

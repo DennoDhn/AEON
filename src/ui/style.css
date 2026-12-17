@@ -850,3 +850,24 @@ h4.sec { margin: 16px 0 6px; font-size: 10.5px; letter-spacing: 0.16em; text-tra
 /* long single words (artefact names) must fit the screen: smaller type, tighter tracking */
 .seq-title.long { font-size: clamp(24px, 5.6vw, 60px); letter-spacing: 0.2em; padding-left: 0.2em; }
 .seq-title.xlong { font-size: clamp(20px, 4.4vw, 48px); letter-spacing: 0.12em; padding-left: 0.12em; }
+
+/* ---------------------------------------------------------------- Frontier 2.0 */
+.ft-cmd { display: grid; gap: 6px; }
+.ft-cmd .seg { flex-wrap: wrap; }
+.ft-cmdrs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; margin-bottom: 4px; }
+.ft-cmdr { text-align: left; display: grid; gap: 2px; padding: 7px 9px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid var(--line); color: inherit; font: inherit; cursor: pointer; }
+.ft-cmdr small { font-size: 11px; opacity: .75; }
+.ft-cmdr.on { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(79,216,255,.18); }
+.ft-cmdr:disabled { opacity: .45; cursor: default; }
+.ft-auto { gap: 6px; align-items: center; }
+.tag.boss { background: rgba(255,107,138,.16); color: #ff9db1; }
+.bt-cmd { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(108px + var(--safe-bottom, 0px)); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; align-items: center; padding: 8px 10px; border-radius: 14px; background: rgba(6,10,18,.78); border: 1px solid var(--line); backdrop-filter: blur(10px); max-width: calc(100% - 20px); z-index: 3; }
+.bt-cmd.off { opacity: .45; }
+.bt-cmd .seg button { padding: 6px 9px; font-size: 12px; }
+.bt-ab { position: relative; }
+.bt-ab::after { content: attr(data-cd); position: absolute; top: -9px; right: -6px; font-size: 10px; padding: 1px 5px; border-radius: 8px; background: #0b1220; border: 1px solid var(--line); color: #cfe3ff; }
+.bt-tg { min-height: 32px; background: #0d1524; color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; font: inherit; font-size: 12px; }
+.bt-ev { position: absolute; left: 50%; top: 92px; transform: translateX(-50%); padding: 6px 14px; border-radius: 10px; background: rgba(6,10,18,.72); border: 1px solid var(--line); font-size: 13px; letter-spacing: .02em; opacity: 0; pointer-events: none; white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; z-index: 3; }
+.bt-ev.show { animation: btEv 2.6s ease forwards; }
+@keyframes btEv { 0% { opacity: 0; transform: translate(-50%, -6px); } 10%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+@media (max-width: 600px) { .bt-cmd { bottom: calc(118px + var(--safe-bottom, 0px)); gap: 4px; padding: 6px; width: calc(100% - 16px); } .bt-cmd .bt-pw { order: 3; width: 100%; justify-content: center; flex-wrap: nowrap; } .bt-cmd .bt-pw button { flex: 1; } .bt-cmd .seg button { padding: 5px 6px; font-size: 11px; } .bt-ev { top: auto; bottom: calc(230px + var(--safe-bottom, 0px)); font-size: 12px; } }

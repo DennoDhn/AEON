@@ -11,7 +11,7 @@ import { TECH_BY_ID } from '../content/techs';
 import { markDirty } from '../engine/modifiers';
 import { createState, SAVE_VERSION, type GameState } from '../engine/state';
 import { NODE_BY_ID, SITES } from '../content/atlas';
-import { CHASSIS, DEFENSES, FORMATIONS, WEAPONS, restoreOp } from '../engine/frontier';
+import { CHASSIS, COMMANDERS, DEFENSES, FORMATIONS, STARTER_DESIGNS, WEAPONS, restoreOp, reviveOrders } from '../engine/frontier';
 import { emptySite, type SiteState } from '../engine/world';
 import { relicExists, RELIC_MAX_LV } from '../engine/relicfx';
 
@@ -260,7 +260,12 @@ function reviveFrontier(raw: Raw, d: GameState['frontier'], seed: number): GameS
     losses: Math.max(0, Math.floor(num(R.losses, 0))),
     reports: (Array.isArray(R.reports) ? R.reports.filter(isObj).slice(0, 6) : []) as unknown as GameState['frontier']['reports'],
     op: null,
+    orders: reviveOrders(R.orders),
+    commander: String(R.commander) in COMMANDERS ? R.commander : 'vey',
+    patrol: Math.max(0, Math.floor(num(R.patrol, 0))),
   };
+  // Frontier 2.0: older saves get the drone design (if there is room)
+  if (!f.designs.some((x) => x.chassis === 'drone') && f.designs.length < 6) f.designs.unshift({ ...STARTER_DESIGNS[0]! });
   for (const k of Object.keys(f.units)) f.units[k] = Math.max(0, Math.floor(f.units[k]!));
   // a running operation is saved without its replay timeline: re-simulated (deterministic)
   if (isObj(R.op) && Array.isArray(R.op.squads) && typeof R.op.seed === 'number') {

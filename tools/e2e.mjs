@@ -732,6 +732,56 @@ await test('Frontier (Telefon): Hangar bauen, Gefecht starten, 3D-Gefecht ansehe
   await ctx3.close();
 });
 
+await test('Frontier 2.0 (Desktop): Kommando-Doktrin, Drohnenpatrouille, Live-Befehle im Gefecht, Rückzug', async () => {
+  const ctx4 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const p4 = await ctx4.newPage();
+  p4.on('pageerror', (e) => errors.push(e.message));
+  const C = async (sel) => { const l = p4.locator(sel).first(); await l.waitFor({ timeout: 6000 }); await l.click(); await p4.waitForTimeout(300); };
+  await p4.goto(BASE);
+  await p4.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await p4.evaluate(() => window.aeon.loadProfile('advanced'));
+  await p4.waitForTimeout(1500);
+  for (let i = 0; i < 3; i++) { await p4.keyboard.press('Escape'); await p4.waitForTimeout(200); }
+  await p4.evaluate(() => { document.querySelectorAll('.modal-back,.seq').forEach((m) => m.remove()); document.body.classList.remove('in-seq'); window.aeon.game.state.relics.fresh = []; window.aeon.game.state.frontier.units = { d_wasp: 12, d_lance: 10, d_warden: 8, d_hammer: 4 }; window.aeon.app.open('frontier'); });
+  await p4.waitForTimeout(800);
+  // doctrine: defensive power, weakest target, retreat at 50 % – stored as standing orders
+  await C('.ft-power button[data-v="def"]');
+  await C('.ft-target button[data-v="weakest"]');
+  await C('.ft-retreat button[data-v="50"]');
+  const ord = await p4.evaluate(() => window.aeon.game.state.frontier.orders);
+  assert(ord.power.s === 2 && ord.target === 'weakest' && ord.retreat === 50, `Doktrin: ${JSON.stringify(ord)}`);
+  await C('.ft-retreat button[data-v="0"]');
+  // drone patrol: only drones go out
+  await C('[data-patrol="1"] [data-go=patrol]');
+  await p4.waitForSelector('.battle-ov[data-kind]', { timeout: 8000 });
+  const pop = await p4.evaluate(() => { const o = window.aeon.game.state.frontier.op; return { kind: o.kind, squads: o.squads.map((q) => q.design) }; });
+  assert(pop.kind === 'patrol' && pop.squads.join() === 'd_wasp', `Patrouille: ${JSON.stringify(pop)}`);
+  await p4.keyboard.press('Escape');
+  await p4.evaluate(() => { const s = window.aeon.game.state; s.time.played = s.frontier.op.end + 0.5; });
+  await p4.waitForFunction(() => !window.aeon.game.state.frontier.op, null, { timeout: 5000 });
+  // sector battle with live commands
+  await p4.evaluate(() => window.aeon.app.open('frontier'));
+  await p4.waitForTimeout(600);
+  await C('.ft-sector[data-sector="1"] [data-go=battle]');
+  await p4.waitForSelector('.bt-cmd', { timeout: 8000 });
+  await p4.evaluate(() => { const s = window.aeon.game.state; const op = s.frontier.op; s.time.played = op.start + (op.approach ?? 0) + 2; });
+  await p4.waitForTimeout(500);
+  await C('.bt-pw button[data-p="atk"]');
+  const c1 = await p4.evaluate(() => window.aeon.game.state.frontier.op.cmds);
+  assert(c1.length === 1 && c1[0].k === 'power' && c1[0].v.w === 2, `Befehl: ${JSON.stringify(c1)}`);
+  await C('.bt-rt');
+  const r = await p4.evaluate(() => { const o = window.aeon.game.state.frontier.op; return { retreat: o.result.retreat, won: o.result.won, cmds: o.cmds.length }; });
+  assert(r.retreat === true && r.won === false && r.cmds === 2, `Rückzug: ${JSON.stringify(r)}`);
+  await p4.screenshot({ path: SHOTS + 'frontier-command-desktop.png' });
+  await p4.keyboard.press('Escape');
+  // a retreat ends the operation within a second by itself
+  await p4.evaluate(() => { const s = window.aeon.game.state; if (s.frontier.op) s.time.played = s.frontier.op.end + 0.5; });
+  await p4.waitForFunction(() => !window.aeon.game.state.frontier.op, null, { timeout: 5000 });
+  const rep = await p4.evaluate(() => window.aeon.game.state.frontier.reports[0]);
+  assert(rep.retreat && !rep.won, `Bericht: ${JSON.stringify(rep)}`);
+  await ctx4.close();
+});
+
 await test('Keine Laufzeitfehler insgesamt', async () => {
   const real = errors.filter((e) => !/GPU stall|GL Driver/.test(e));
   assert(real.length === 0, real.slice(0, 5).join(' | '));

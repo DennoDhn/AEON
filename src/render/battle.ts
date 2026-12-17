@@ -17,6 +17,8 @@ export interface BattleRenderer {
   /** pos: fractional frame index (0 … frames.length) */
   draw(pos: number, dt: number): void;
   resize(): void;
+  /** swap in a re-simulated result (same stacks, new timeline after a command) */
+  setResult(r: BattleResult): void;
   dispose(): void;
 }
 
@@ -52,7 +54,18 @@ function squads(r: BattleResult): Squad[] {
 
 function shipGeo(c: ChassisId): THREE.BufferGeometry {
   const g: THREE.BufferGeometry[] = [];
-  if (c === 'corvette') {
+  if (c === 'drone') {
+    g.push(new THREE.OctahedronGeometry(0.32, 0).scale(1.3, 0.5, 1));
+    g.push(new THREE.BoxGeometry(0.08, 0.04, 1.0));
+    g.push(new THREE.BoxGeometry(1.0, 0.04, 0.08));
+  } else if (c === 'dread') {
+    g.push(new THREE.CylinderGeometry(1.4, 2.0, 9, 10).rotateZ(Math.PI / 2));
+    g.push(new THREE.BoxGeometry(4.5, 2.2, 3.8).translate(-1.6, 1.2, 0));
+    g.push(new THREE.BoxGeometry(1.4, 0.4, 7.5).translate(-3, 0, 0));
+    g.push(new THREE.BoxGeometry(2.2, 3.2, 0.5).translate(-0.4, 2.6, 0));
+    g.push(new THREE.ConeGeometry(1.4, 2.6, 10).rotateZ(-Math.PI / 2).translate(5.8, 0, 0));
+    for (const z of [-1.6, 1.6]) g.push(new THREE.CylinderGeometry(0.25, 0.25, 2.4, 6).rotateZ(Math.PI / 2).translate(2.2, 0.9, z));
+  } else if (c === 'corvette') {
     g.push(new THREE.ConeGeometry(0.35, 1.4, 5).rotateZ(-Math.PI / 2));
     g.push(new THREE.BoxGeometry(0.3, 0.06, 1.1).translate(-0.3, 0, 0));
   } else if (c === 'frigate') {
@@ -108,6 +121,8 @@ export class Battle3D implements BattleRenderer {
   private dummy = new THREE.Object3D();
   private drag: { x: number; y: number } | null = null;
   private off: (() => void)[] = [];
+
+  setResult(r: BattleResult): void { this.r = r; }
 
   constructor(private canvas: HTMLCanvasElement, private r: BattleResult, formation: Formation, phone: boolean) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !phone, alpha: false, powerPreference: 'high-performance' });
@@ -351,6 +366,8 @@ export class Battle2D implements BattleRenderer {
   readonly kind = '2d' as const;
   private ctx: CanvasRenderingContext2D;
   private sq: Squad[];
+  setResult(r: BattleResult): void { this.r = r; }
+
   constructor(private canvas: HTMLCanvasElement, private r: BattleResult, formation: Formation) {
     this.ctx = canvas.getContext('2d')!;
     this.sq = squads(r);
@@ -403,7 +420,8 @@ export class Battle2D implements BattleRenderer {
       const alive = cur ? cur.alive[i] ?? 0 : q.n0;
       const shown = alive <= 0 ? 0 : Math.max(1, Math.round((alive / q.n0) * q.drawn));
       c.fillStyle = `#${SIDE_COL[q.side]!.toString(16).padStart(6, '0')}`;
-      const size = u * (this.r.stacks[i]!.design.chassis === 'cruiser' ? 1.1 : this.r.stacks[i]!.design.chassis === 'frigate' ? 0.8 : 0.55);
+      const ch = this.r.stacks[i]!.design.chassis;
+      const size = u * (ch === 'dread' ? 2.6 : ch === 'cruiser' ? 1.1 : ch === 'frigate' ? 0.8 : ch === 'drone' ? 0.38 : 0.55);
       for (let k = 0; k < shown; k++) {
         const [x, y] = shipAt(i, k);
         c.beginPath();
