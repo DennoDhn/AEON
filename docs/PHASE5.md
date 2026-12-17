@@ -12,7 +12,7 @@ ist der Umfang unten auf Releases verteilt.
 
 | Prüfung | Werkzeug | Ergebnis |
 |---|---|---|
-| Echtzeit-Spieltest, normaler Spielstand, nur Tippen (keine Dev-Hilfen) | `play.mjs` (Playwright, Telefon 390×844, Touch), 62 min Echtzeit | siehe Abschnitt 3 |
+| Echtzeit-Spieltest, normaler Spielstand, nur Tippen (keine Dev-Hilfen) | Tap-Bot mit Playwright (Telefon 390×844, Touch), je 60 min Echtzeit mit 0.4.0 und 0.5.0 | siehe Abschnitt 3 |
 | Alle 12 Zeitalter, Telefon/Tablet/Desktop | `tools/shots.mjs` mit Profil `allEras` | 36 Bildschirmfotos (vorher) |
 | Fortgeschrittene Spielstände | Testprofile `bot10m`, `advanced`, `allEras`, `endgame` (isolierter Testspeicher) | siehe Abschnitt 2 |
 | Code-Analyse der drei gemeldeten UX-Probleme | `app.ts`, `worldui.ts`, `navigator.ts`, `place.ts` | siehe Abschnitt 2.1 |
@@ -52,7 +52,28 @@ Normaler, frischer Spielstand; der Bot tippt nur auf sichtbare Bedienelemente (I
 Missionsziel, Bauen, Forschen, Evolution). `window.aeon` wird nur gelesen, um den Stand zu protokollieren.
 Telefon-Emulation 390×844 mit Touch, SwiftShader. Beide Läufe dauern 60 min Echtzeit.
 
-<!-- PLAYTEST -->
+| Zeitpunkt | 0.4.0: Zeitalter · Anlagen · Forschungen · Missionen · Standorte | 0.5.0: Zeitalter · Anlagen · Forschungen · Missionen · Standorte |
+|---|---|---|
+| 5 min | 1 · 16 · 7 · 5 · 1 | 1 · 51 · 8 · 8 · 1 |
+| 15 min | 1 · 51 · 13 · 8 · 1 | 1 · 133 · 15 · 10 · 2 |
+| 30 min | 1 · 104 · 17 · 9 · 1 | 2 · 288 · 26 · 14 · 3 |
+| 60 min | 2 · 226 · 35 · 12 · 1 | 2 · 636 · 49 · 15 · 3 |
+| Zeitalter 2 erreicht | nach 41,4 min | nach 28,4 min |
+| Laufzeitfehler | keine | keine |
+
+- Der 0.4-Spieler hat in 60 Minuten **nie einen zweiten Standort erkundet**: Erkunden lag nur im Panel „Ort
+  verwalten“. Mit 0.5 tippt derselbe Spieler die Hauptaktion (428-mal in 60 min) und erschließt drei Standorte.
+- Beide Läufe blieben am Ende an derselben Mission hängen: **„Erste Automatisierung 0/1“** (0.5 von Minute 30
+  bis 60). Ursache: Die Mission verlangt eine Forschung, das Ziel-Panel „Automatik“ ist ohne sie unsichtbar,
+  und das Antippen der Mission zeigte nur eine Meldung. Behoben nach dem Lauf: Missionen mit gesperrtem Ziel
+  führen jetzt zur nächsten nötigen Forschung und heben dort „Erforschen“ hervor, danach den Autokäufer
+  (gleiches Muster für Regeln, Megaprojekte, Expeditionen). Nachweis: E2E „Kampagne (Telefon): Mission
+  ‚Erste Automatisierung‘ …“ mit echten Taps und Unit-Tests. Der 60-Minuten-Lauf wurde danach **nicht**
+  wiederholt.
+- Einschränkungen: Der Bot ist kein Mensch (er liest keine Texte, tippt nach festen Regeln), beide Läufe
+  liefen in Telefon-Emulation mit Software-Grafik, und während des 0.5-Laufs liefen zeitweise andere Tests auf
+  derselben Maschine (das verlangsamt den Bot eher, als dass es ihn bevorzugt).
+
 
 ## 4. Release-Aufteilung
 
