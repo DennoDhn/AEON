@@ -39,6 +39,10 @@ Ehrlicher Stand dieser Version (0.4.0 – „Kommando“). „Fertig“ heißt: 
   - Neuer Tab „Kampagne & Frontier“: Mission erledigen, Kapitel springen, Kampagne zurücksetzen, Hangar füllen, Einsatz beenden, Sektoren und Bauteilstufen setzen, Frontier zurücksetzen, Sektorvorschau.
   - „Ressourcen-Sturm“ im Ressourcen-Tab.
 - **Spielstand v6** mit Migration (Navigation, Kampagne, Frontier).
+- **Live-Prüfung 0.4.0** am 17.12.2026 auf https://dennodhn.github.io/AEON/ (Telefon-Viewport, 3D per SwiftShader und 2D ohne WebGL):
+  - Startkarte, Mission 1 mit echten Taps, Version 0.4.0, Speicherformat v6.
+  - Frontier-Gefecht geöffnet und geschlossen, Service Worker aktiv.
+  - Keine Konsolenfehler, keine fehlgeschlagenen Anfragen.
 
 
 **Welt als Spielfläche (Phase III, neu)** – Details: [ARCHITEKTUR.md](ARCHITEKTUR.md#welt-als-spielfläche-contentatlasts-engineworldts--seit-03)
