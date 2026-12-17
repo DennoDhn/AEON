@@ -11,6 +11,7 @@ import { TECH_BY_ID } from '../content/techs';
 import { markDirty } from '../engine/modifiers';
 import { createState, SAVE_VERSION, type GameState } from '../engine/state';
 import { NODE_BY_ID, SITES } from '../content/atlas';
+import { CHASSIS, DEFENSES, FORMATIONS, WEAPONS, restoreOp } from '../engine/frontier';
 import { emptySite, type SiteState } from '../engine/world';
 
 export const EXPORT_PREFIX = 'AEON1:';
@@ -19,7 +20,8 @@ export const EXPORT_PREFIX = 'AEON1:';
 type Raw = any;
 
 export function serialize(s: GameState): string {
-  return JSON.stringify(s);
+  // the battle replay timeline is derived data (re-simulated on load): never stored
+  return JSON.stringify(s, (k, v) => (k === 'frames' ? undefined : v));
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -93,6 +95,7 @@ export const MIGRATIONS: Record<number, Migration> = {
     // done by the engine on first evaluation (engine/campaign.ts).
     r.nav = { fav: [], recent: [], seen: {} };
     r.campaign = { done: {}, hidden: false, seenCh: 0, reps: {} };
+    r.frontier = null; // created fresh on revive
     r.version = 6;
     return r;
   },
@@ -180,6 +183,7 @@ export function revive(rawIn: Raw): GameState {
   s.world = reviveWorld(raw.world, s.world);
   s.nav = reviveNav(raw.nav, s.nav);
   s.campaign = reviveCampaign(raw.campaign, s.campaign);
+  s.frontier = reviveFrontier(raw.frontier, s.frontier, s.seed);
   markDirty(s);
   return s;
 }
@@ -202,6 +206,32 @@ function reviveNav(raw: Raw, d: GameState['nav']): GameState['nav'] {
 function reviveCampaign(raw: Raw, d: GameState['campaign']): GameState['campaign'] {
   if (!isObj(raw)) return d;
   return { done: numRec(raw.done), hidden: raw.hidden === true, seenCh: Math.max(0, Math.floor(num(raw.seenCh, 0))), reps: numRec(raw.reps) };
+}
+
+function reviveFrontier(raw: Raw, d: GameState['frontier'], seed: number): GameState['frontier'] {
+  if (!isObj(raw)) return d;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const R = raw as Record<string, any>;
+  const designs = Array.isArray(R.designs) ? R.designs.filter((x) => isObj(x) && typeof x.id === 'string' && String(x.chassis) in CHASSIS && String(x.weapon) in WEAPONS && String(x.defense) in DEFENSES)
+    .slice(0, 6).map((x) => ({ id: String(x.id), name: String(x.name ?? x.id).slice(0, 24), chassis: x.chassis, weapon: x.weapon, defense: x.defense })) : [];
+  const f: GameState['frontier'] = {
+    ...d,
+    designs: designs.length ? designs : d.designs,
+    units: numRec(R.units),
+    tier: numRec(R.tier),
+    formation: String(R.formation) in FORMATIONS ? R.formation : 'line',
+    cleared: Math.max(0, Math.floor(num(R.cleared, 0))),
+    wins: Math.max(0, Math.floor(num(R.wins, 0))),
+    losses: Math.max(0, Math.floor(num(R.losses, 0))),
+    reports: (Array.isArray(R.reports) ? R.reports.filter(isObj).slice(0, 6) : []) as unknown as GameState['frontier']['reports'],
+    op: null,
+  };
+  for (const k of Object.keys(f.units)) f.units[k] = Math.max(0, Math.floor(f.units[k]!));
+  // a running operation is saved without its replay timeline: re-simulated (deterministic)
+  if (isObj(R.op) && Array.isArray(R.op.squads) && typeof R.op.seed === 'number') {
+    try { f.op = restoreOp(f, R.op, seed); } catch { f.op = null; }
+  }
+  return f;
 }
 
 function reviveWorld(raw: Raw, d: GameState['world']): GameState['world'] {

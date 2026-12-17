@@ -661,6 +661,76 @@ await test('Navigation (Telefon): Navigator, Suche, Favorit, Pfad, Maßstab, Bas
   await ctx2.close();
 });
 
+await test('Frontier (Telefon): Hangar bauen, Gefecht starten, 3D-Gefecht ansehen/schließen, Warnung, Ergebnis nach Neuladen', async () => {
+  const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  const p3 = await ctx3.newPage();
+  p3.on('pageerror', (e) => errors.push(e.message));
+  const T = async (sel) => { const l = p3.locator(sel).first(); await l.waitFor({ timeout: 6000 }); await l.tap(); await p3.waitForTimeout(350); };
+  await p3.goto(BASE);
+  await p3.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await intro(p3);
+  // locked before era 5: not offered in "Mehr"
+  await T('.tabbar button[data-tab=more]');
+  assert(!(await p3.locator('.more-item', { hasText: 'Frontier' }).count()), 'Frontier vor Zeitalter 5 sichtbar');
+  await p3.evaluate(() => window.aeon.loadProfile('advanced'));
+  await p3.waitForTimeout(1500);
+  for (let i = 0; i < 3; i++) { await p3.keyboard.press('Escape'); await p3.waitForTimeout(200); }
+  await p3.evaluate(() => document.querySelectorAll('.modal-back').forEach((m) => m.remove()));
+  await T('.tabbar button[data-tab=more]');
+  await T('.more-item:has-text("Frontier")');
+  // income for the test (an hour of net production)
+  await p3.evaluate(() => { const g = window.aeon.game; for (const [k, v] of Object.entries(g.rates.net)) if (v.gt(0)) g.state.res[k] = v.mul(3600).max(g.state.res[k]); });
+  await p3.waitForTimeout(400);
+  await T('[data-design=d_lance] .btn[data-n="5"]');
+  await T('[data-design=d_lance] .btn[data-n="5"]');
+  await T('[data-design=d_warden] .btn[data-n="5"]');
+  const units = await p3.evaluate(() => window.aeon.game.state.frontier.units);
+  assert(units.d_lance === 10 && units.d_warden === 5, `Hangar: ${JSON.stringify(units)}`);
+  // risky sector → warning, cancel keeps the hangar
+  await p3.evaluate(() => { window.aeon.game.state.frontier.cleared = 9; });
+  await p3.waitForTimeout(700);
+  await T('.ft-sector[data-sector="10"] [data-go=battle]');
+  await p3.waitForSelector('.modal-back .modal', { timeout: 4000 });
+  assert(/Riskantes Gefecht/.test(await p3.locator('.modal-back').innerText()), 'keine Warnung vor riskantem Gefecht');
+  await T('.modal-back .btn.ghost');
+  assert(!(await p3.evaluate(() => window.aeon.game.state.frontier.op)), 'Einsatz trotz Abbruch gestartet');
+  await p3.evaluate(() => { window.aeon.game.state.frontier.cleared = 0; });
+  await p3.waitForTimeout(700);
+  // launch sector 1 → overlay opens (3D), world paused
+  await T('.ft-sector[data-sector="1"] [data-go=battle]');
+  await p3.waitForSelector('.battle-ov[data-kind]', { timeout: 8000 });
+  const kind = await p3.locator('.battle-ov').getAttribute('data-kind');
+  assert(kind === '3d', `Gefechtsansicht ${kind}`);
+  await T('.bt-speed button[data-v="16"]');
+  await p3.waitForTimeout(1500);
+  await p3.screenshot({ path: SHOTS + 'frontier-battle-phone.png' });
+  await T('.bt-end');
+  await p3.waitForSelector('.bt-banner.win', { timeout: 3000 });
+  const box = await p3.locator('.bt-close').boundingBox();
+  assert(box && box.width >= 44 && box.height >= 44 && box.y >= 0, `Schließen-Knopf ${JSON.stringify(box)}`);
+  await T('.bt-close');
+  assert(!(await p3.locator('.battle-ov').count()), 'Gefechtsansicht nicht geschlossen');
+  // reopen from the panel, leave with Esc
+  await T('.ft-watch');
+  await p3.waitForSelector('.battle-ov');
+  await p3.keyboard.press('Escape');
+  await p3.waitForTimeout(300);
+  assert(!(await p3.locator('.battle-ov').count()), 'Esc schließt die Gefechtsansicht nicht');
+  await p3.waitForTimeout(1200);
+  assert((await p3.evaluate(() => window.aeon.app.world?.fps ?? 0)) > 0, 'Welt läuft nach dem Schließen nicht weiter');
+  // the running op survives a reload; time up → report, survivors home
+  await p3.evaluate(() => window.aeon.game.save('test'));
+  await p3.reload();
+  await p3.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  const op = await p3.evaluate(() => { const o = window.aeon.game.state.frontier.op; return o && { won: o.result.won, frames: o.result.frames.length, ticks: o.result.ticks }; });
+  assert(op && op.won && op.frames === op.ticks, `Einsatz nach Neuladen: ${JSON.stringify(op)}`);
+  await p3.evaluate(() => { const s = window.aeon.game.state; s.time.played = s.frontier.op.end + 0.5; });
+  await p3.waitForFunction(() => window.aeon.game.state.frontier.reports.length === 1, null, { timeout: 5000 });
+  const st = await p3.evaluate(() => ({ c: window.aeon.game.state.frontier.cleared, n: Object.values(window.aeon.game.state.frontier.units).reduce((a, b) => a + b, 0) }));
+  assert(st.c === 1 && st.n > 0, `nach Einsatz: ${JSON.stringify(st)}`);
+  await ctx3.close();
+});
+
 await test('Keine Laufzeitfehler insgesamt', async () => {
   const real = errors.filter((e) => !/GPU stall|GL Driver/.test(e));
   assert(real.length === 0, real.slice(0, 5).join(' | '));

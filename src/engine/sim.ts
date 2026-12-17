@@ -10,9 +10,10 @@ import { tickAutomation, type AutoReport } from './automation';
 import { computeRates } from './economy';
 import { tickEvents, tickTemps } from './events';
 import { tickExpeditions, type ExpeditionReport } from './expeditions';
+import { finish, reportText } from './frontier';
 import { getMods, hasFeature, markDirty } from './modifiers';
 import { checkChallenge } from './prestige';
-import type { AbilityId, GameState } from './state';
+import { pushLog, type AbilityId, type GameState } from './state';
 import { tickWorld } from './world';
 
 /** Runtime-only accumulators (not saved). */
@@ -62,6 +63,11 @@ export function tick(s: GameState, dt: number, opts: TickOptions = {}): void {
   tickTemps(s, dt);
   tickEvents(s, dt);
   tickExpeditions(s, dt, opts.reports?.expeditions);
+  // Frontier: an operation ends by game time (also during offline catch-up)
+  if (s.frontier.op && s.time.played >= s.frontier.op.end) {
+    const r = finish(s);
+    if (r) pushLog(s, 'expedition', reportText(r));
+  }
   tickWorld(s, dt);
   checkChallenge(s);
   let a = acc.get(s);

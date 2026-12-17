@@ -46,6 +46,8 @@ import { ArchivePanel } from './panels/archive';
 import { DevPanel } from './panels/dev';
 import { FacilityPanel, PlacePanel } from './panels/place';
 import { CampaignPanel } from './panels/campaign';
+import { FrontierPanel } from './panels/frontier';
+import { BattleOverlay } from './battle';
 import { currentChapter, currentMission, evaluateCampaign, progressOf, type ChapterDef, type MissionDef } from '../engine/campaign';
 import { WorldUI } from './worldui';
 import { Navigator, type SheetMode } from './navigator';
@@ -119,6 +121,7 @@ export class App {
   private _world: WorldApi | null = null;
   wui!: WorldUI;
   private tick5 = 0;
+  readonly battle = new BattleOverlay(this);
 
   constructor(public game: Game, world: WorldApi | null, public audio: AudioApi) {
     this.root = document.getElementById('ui')!;
@@ -126,7 +129,7 @@ export class App {
     const more = new MorePanel(this);
     this.panels = [
       new BuildPanel(this), new ResearchPanel(this), new AutomationPanel(this), new ExpansionPanel(this), new PrestigePanel(this), more,
-      new CampaignPanel(this), new ChallengesPanel(this), new AchievementsPanel(this), new StatsPanel(this), new ArchivePanel(this), new SettingsPanel(this), new DevPanel(this),
+      new CampaignPanel(this), new FrontierPanel(this), new ChallengesPanel(this), new AchievementsPanel(this), new StatsPanel(this), new ArchivePanel(this), new SettingsPanel(this), new DevPanel(this),
       new PlacePanel(this), new FacilityPanel(this),
     ];
     this.tabs = this.panels.slice(0, 6);
@@ -490,7 +493,7 @@ export class App {
   }
 
   private markTabs(): void {
-    const moreIds = ['more', 'challenges', 'achievements', 'stats', 'archive', 'settings', 'dev'];
+    const moreIds = ['more', 'campaign', 'frontier', 'challenges', 'achievements', 'stats', 'archive', 'settings', 'dev'];
     this.tabbar.querySelectorAll('button').forEach((b) => {
       const t = b.getAttribute('data-tab')!;
       const on = !!this.current && (this.current.id === t || (t === 'more' && moreIds.includes(this.current.id)));

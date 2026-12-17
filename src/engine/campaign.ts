@@ -143,7 +143,10 @@ export const CHAPTERS: ChapterDef[] = [
       M('c8b', 'Startkomplex', 'Ohne Startrampe kein Orbit.', past(5, bld('launch_complex', 5)), buildT('launch_complex'), R(180, 1e4)),
       M('c8c', 'Mondkolonie', 'Der erste Schritt fort von der Heimatwelt.', past(5, bld('lunar_colony', 3)), buildT('lunar_colony'), R(300, 1e4)),
     ],
-    side: [M('c8s', 'Erste Expedition', 'Eine Expedition abschließen.', exps(1), toPanel('expansion'), R(300, 1e4))] },
+    side: [
+      M('c8s', 'Erste Expedition', 'Eine Expedition abschließen.', exps(1), toPanel('expansion'), R(300, 1e4)),
+      M('c8f', 'Grenzsicherung', 'Optional: Sichere unter „Mehr → Frontier“ den ersten Sektor mit eigenen Schiffen.', (s) => ({ have: s.frontier.cleared, need: 1 }), toPanel('frontier'), B(1.5, 300)),
+    ] },
   { n: 9, id: 'c9', title: 'Aufstieg', sub: 'Ascension', story: 'Echos genügen nicht mehr. Der Aufstieg bündelt ganze Zivilisationszyklen zu Funken.',
     missions: [
       M('c9a', 'Erster Aufstieg', 'Vollziehe in „Prestige“ den Aufstieg.', layer('ascension'), { panel: 'prestige', sel: '[data-layer="ascension"]' }, B(2, 600)),

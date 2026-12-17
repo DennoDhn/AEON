@@ -1,4 +1,5 @@
 import { Big } from '../core/bignum';
+import { createFrontier, type FrontierState } from './frontier';
 import type { Effect } from '../content/effects';
 import type { LayerId } from '../content/prestige';
 import { LAYERS } from '../content/prestige';
@@ -137,6 +138,8 @@ export interface GameState {
   nav: { fav: string[]; recent: string[]; seen: Record<string, 1> };
   /** campaign: completed missions (id -> played seconds), claimed side goals, UI prefs */
   campaign: { done: Record<string, number>; hidden: boolean; seenCh: number; reps: Record<string, number> };
+  /** Frontier Operations (optional PvE mode, engine/frontier.ts) */
+  frontier: FrontierState;
   log: LogEntry[];
 }
 
@@ -202,6 +205,7 @@ export function createState(seed = Math.floor(Math.random() * 2 ** 31), now = Da
     world: createWorld(),
     nav: { fav: [], recent: [], seen: {} },
     campaign: { done: {}, hidden: false, seenCh: 0, reps: {} },
+    frontier: createFrontier(),
     log: [],
   };
 }

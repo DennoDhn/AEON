@@ -28,9 +28,11 @@ import type { FxToggles } from '../../render/world';
 import { PROJECTS } from '../../content/projects';
 import { BUILDINGS, BLD_BY_ID } from '../../content/buildings';
 import { GOVERNANCE, LEVEL_NAMES, NODES, NODE_BY_ID } from '../../content/atlas';
+import { CHAPTERS, currentChapter, currentMission, evaluateCampaign } from '../../engine/campaign';
+import { MAX_TIER, STARTER_DESIGNS, createFrontier, finish, frontierUnlocked, hangarCap, predict, sector } from '../../engine/frontier';
 import { accepts, emptySite, governedBy, isOpen, manageExpansion, manageSites, placeUnits, setGov, siteCapacity, siteLoad, touchWorld } from '../../engine/world';
 
-type Tab = 'res' | 'unlock' | 'world' | 'time' | 'gfx' | 'media' | 'diag' | 'profiles';
+type Tab = 'res' | 'unlock' | 'world' | 'play' | 'time' | 'gfx' | 'media' | 'diag' | 'profiles';
 
 const FX_LABEL: Record<keyof FxToggles, string> = { bloom: 'Bloom', particles: 'Partikel', post: 'Nachbearbeitung', lens: 'Gravitationslinse', shadows: 'Schatten' };
 
@@ -56,12 +58,13 @@ export class DevPanel extends Panel {
     this.el.append(h('div', { class: 'card warn-card' }, h('b', null, 'Entwicklerwerkzeuge'),
       h('p', { class: 'small' }, 'Jede Manipulation legt vorher automatisch einen Wiederherstellungspunkt an und markiert den Spielstand dauerhaft als Testprofil. Für gefahrloses Testen den Testslot verwenden (Einstellungen → Spielstände).'),
       s.meta.isTest ? h('p', { class: 'small warn' }, `Dieser Stand ist ein Testprofil: ${s.meta.testReason}`) : null));
-    this.el.append(seg<Tab>([['res', 'Ressourcen'], ['unlock', 'Freischalten'], ['world', 'Welt'], ['time', 'Zeit'], ['gfx', 'Grafik & Welt'], ['media', 'Sequenzen & Audio'], ['diag', 'Diagnose'], ['profiles', 'Testprofile']], this.tab, (v) => { this.tab = v; this.invalidate(); }));
+    this.el.append(seg<Tab>([['res', 'Ressourcen'], ['unlock', 'Freischalten'], ['world', 'Welt'], ['play', 'Kampagne & Frontier'], ['time', 'Zeit'], ['gfx', 'Grafik & Welt'], ['media', 'Sequenzen & Audio'], ['diag', 'Diagnose'], ['profiles', 'Testprofile']], this.tab, (v) => { this.tab = v; this.invalidate(); }));
     if (this.tab !== 'gfx' && this.preview) { this.preview.dispose(); this.preview = null; }
     if (this.busy) this.el.append(h('p', { class: 'warn' }, this.busy));
     if (this.tab === 'res') this.resTab();
     else if (this.tab === 'unlock') this.unlockTab();
     else if (this.tab === 'world') this.worldTab();
+    else if (this.tab === 'play') this.playTab();
     else if (this.tab === 'time') this.timeTab();
     else if (this.tab === 'gfx') this.gfxTab();
     else if (this.tab === 'media') this.mediaTab();
@@ -117,6 +120,55 @@ export class DevPanel extends Panel {
         const e = manageExpansion(this.s, 'mv', 0.5);
         this.app.toast(`${n} Verwaltungsaktionen${e ? ' + Expansion' : ''}`, 'info');
       }) }, 'Verwaltung jetzt ausführen')));
+  }
+
+  /** Campaign and Frontier test tools (all go through act(): restore point + test mark). */
+  private playTab(): void {
+    const s = this.s;
+    const c = currentChapter(s);
+    const m = currentMission(s);
+    this.el.append(h('div', { class: 'section-title' }, 'Kampagne'));
+    this.el.append(h('p', { class: 'small' }, c ? `Kapitel ${c.n}: ${c.title} · aktuelle Mission: ${m?.title ?? '—'}` : 'Kampagne abgeschlossen.'));
+    const chSel = h('select', { class: 'inp dev-ch' }, ...CHAPTERS.map((x) => h('option', { value: String(x.n), selected: x === c }, `${x.n}. ${x.title}`)));
+    this.el.append(h('div', { class: 'row wrap' },
+      h('button', { class: 'btn sm', disabled: !m, onclick: () => void this.act(`Mission erledigt: ${m?.title}`, () => { if (m) this.s.campaign.done[m.id] = this.s.time.played; }) }, 'Aktuelle Mission erledigen (ohne Belohnung)'),
+      chSel,
+      h('button', { class: 'btn sm', onclick: () => void this.act(`Kampagne auf Kapitel ${chSel.value}`, () => {
+        const n = Number(chSel.value);
+        this.s.campaign.done = {};
+        for (const x of CHAPTERS) if (x.n < n) for (const mm of x.missions) this.s.campaign.done[mm.id] = -1;
+        this.s.campaign.seenCh = n - 1;
+        evaluateCampaign(this.s, true);
+      }) }, 'Zu Kapitel springen'),
+      h('button', { class: 'btn sm', onclick: () => void this.act('Kampagne zurückgesetzt', () => { this.s.campaign = { done: {}, hidden: false, seenCh: 0, reps: {} }; }) }, 'Kampagne zurücksetzen')));
+    this.el.append(h('div', { class: 'section-title' }, 'Frontier Operations'));
+    const f = s.frontier;
+    this.el.append(h('p', { class: 'small' }, frontierUnlocked(s)
+      ? `Hangar ${Object.values(f.units).reduce((a, n) => a + n, 0)}/${hangarCap(s)} · Sektoren ${f.cleared} · Einsatz: ${f.op ? `${f.op.kind} Sektor ${f.op.sector}, Ergebnis ${f.op.result.won ? 'Sieg' : 'Niederlage'} nach ${f.op.result.ticks} s` : '—'} · Bauteile ${JSON.stringify(f.tier)}`
+      : 'Gesperrt (ab Zeitalter 5).'));
+    this.el.append(h('div', { class: 'row wrap' },
+      h('button', { class: 'btn sm', onclick: () => void this.act('Frontier: Hangar gefüllt', () => {
+        const cap = hangarCap(this.s);
+        const ids = this.s.frontier.designs.map((d) => d.id);
+        ids.forEach((id, i) => { this.s.frontier.units[id] = Math.floor(cap / ids.length) + (i === 0 ? cap % ids.length : 0); });
+      }) }, 'Hangar füllen (kostenlos)'),
+      h('button', { class: 'btn sm', disabled: !f.op, onclick: () => void this.act('Frontier: Einsatz sofort beendet', () => { finish(this.s); }) }, 'Einsatz sofort beenden'),
+      h('button', { class: 'btn sm', onclick: () => void this.act('Frontier: +3 Sektoren', () => { this.s.frontier.cleared += 3; }) }, '+3 Sektoren gesichert'),
+      h('button', { class: 'btn sm', onclick: () => void this.act('Frontier: Bauteile Mk +1', () => {
+        for (const k of ['laser', 'railgun', 'missiles', 'shield', 'armor', 'pd']) this.s.frontier.tier[k] = Math.min(MAX_TIER, (this.s.frontier.tier[k] ?? 1) + 1);
+      }) }, 'Alle Bauteile Mk +1'),
+      h('button', { class: 'btn sm', onclick: () => void this.act('Frontier zurückgesetzt', () => { this.s.frontier = createFrontier(); }) }, 'Frontier zurücksetzen')));
+    // read-only balance view (no manipulation)
+    if (frontierUnlocked(s)) {
+      const tbl = h('div', { class: 'dev-nodes' });
+      for (let n = Math.max(1, f.cleared - 1); n <= f.cleared + 4; n++) {
+        const sec = sector(s.seed, n);
+        const p = predict(s, n);
+        tbl.append(h('div', { class: 'dev-node' }, h('span', null, `${n}. ${sec.name} (${sec.trait})`), h('span', { class: 'tiny muted' }, `Bedrohung ${Math.round(sec.threat)} · Flotte ${Math.round(p.mine)} · Siegchance ${Math.round(p.chance * 100)} %`)));
+      }
+      this.el.append(h('div', { class: 'section-title' }, 'Sektor-Vorschau (nur lesen)'), tbl,
+        h('p', { class: 'tiny muted' }, `Startbaupläne: ${STARTER_DESIGNS.map((d) => d.name).join(', ')}`));
+    }
   }
 
   /** Wrap a manipulation: backup, mutate, mark, refresh. */
