@@ -32,6 +32,14 @@ async function test(name, fn) {
   }
 }
 function assert(c, msg) { if (!c) throw new Error(msg); }
+/** a fresh game opens with the chapter-1 card: start the campaign through its button (real tap/click) */
+async function intro(p) {
+  const b = p.locator('.modal-back .btn.primary', { hasText: 'Los geht' });
+  try { await b.waitFor({ timeout: 3000 }); } catch { return false; }
+  if (await p.evaluate(() => matchMedia('(pointer: coarse)').matches)) await b.tap(); else await b.click();
+  await p.waitForTimeout(300);
+  return true;
+}
 
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true });
 const page = await ctx.newPage();
@@ -43,6 +51,7 @@ const ev = (f, arg) => page.evaluate(f, arg);
 await test('Boot: UI und Spielstand laden', async () => {
   await page.goto(BASE);
   await page.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await intro(page);
   await page.waitForSelector('.topbar');
   const era = await ev(() => window.aeon.game.state.era);
   assert(era === 1, `era ${era}`);
@@ -163,7 +172,11 @@ await test('Berater: Hinweise aus dem Spielstand, Aktion ausführbar', async () 
   await ev(() => window.aeon.app.close());
   const hints = await ev(() => window.aeon.app.hints.map((h) => h.id));
   assert(hints.length > 0, 'no hints');
-  await page.click('.guide');
+  // campaign + advisor overview via the guide's side button; advisor's full sheet via its key
+  await page.click('.guide .g-more');
+  await page.waitForSelector('.drawer.open .advice .hint');
+  await ev(() => window.aeon.app.close());
+  await page.keyboard.press('a');
   await page.waitForSelector('.modal .advice .hint');
   await page.locator('.modal .btn.primary').click();
 });
@@ -267,6 +280,7 @@ await test('Speichern + Neuladen behält Fortschritt (IndexedDB)', async () => {
   const echoes = await ev(() => window.aeon.game.state.res.echoes.toNumber());
   await page.reload();
   await page.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await intro(page);
   const after = await ev(() => window.aeon.game.state.res.echoes.toNumber());
   assert(Math.abs(after - echoes) / Math.max(1, echoes) < 0.01, `${echoes} vs ${after}`);
 });
@@ -306,6 +320,7 @@ await test('Export/Import Roundtrip', async () => {
 await test('PWA: Service Worker aktiv und Offline-Neustart', async () => {
   await page.goto(BASE);
   await page.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await intro(page);
   const ready = await ev(async () => { const r = await navigator.serviceWorker.ready; return !!r.active; });
   assert(ready, 'kein aktiver SW');
   await page.reload();
@@ -313,6 +328,7 @@ await test('PWA: Service Worker aktiv und Offline-Neustart', async () => {
   await ctx.setOffline(true);
   await page.reload();
   await page.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await intro(page);
   const era = await ev(() => window.aeon.game.state.era);
   await ctx.setOffline(false);
   assert(era >= 1, 'kein Spielstand offline');
@@ -322,6 +338,7 @@ await test('Desktop-Layout', async () => {
   const p2 = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await p2.goto(BASE);
   await p2.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await intro(p2);
   await p2.evaluate(() => window.aeon.app.open('build'));
   await p2.waitForTimeout(1500);
   await p2.screenshot({ path: SHOTS + 'desktop.png' });
@@ -335,6 +352,7 @@ await test('Ohne WebGL: 2D-Karte übernimmt, Orte und Anlagen bedienbar', async 
   p2.on('pageerror', (e) => errs2.push(e.message));
   await p2.goto(BASE);
   await p2.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await intro(p2);
   await p2.waitForFunction(() => window.aeon.app.world?.kind === '2d', null, { timeout: 15000 });
   await p2.evaluate(() => { const s = window.aeon.game.state; s.res.energy = s.res.energy.add(100); window.aeon.app.open('build'); });
   await p2.locator('.bcard .bbuy .btn.primary:not([disabled])').first().click();
@@ -403,6 +421,7 @@ for (const vp of [{ name: 'Telefon', o: { viewport: { width: 390, height: 844 },
     const p2 = await (await browser.newContext(vp.o)).newPage();
     await p2.goto(BASE);
     await p2.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await intro(p2);
     await p2.evaluate(() => window.aeon.loadProfile('advanced'));
     await p2.waitForTimeout(1200);
     await p2.evaluate(() => document.querySelectorAll('.modal-back').forEach((m) => m.remove()));
@@ -450,6 +469,7 @@ await test('Kinomodus: Ein- und Ausstieg (Knopf, Esc, Kamerafahrt, Ziehen, Seque
   const p2 = await ctx2.newPage();
   await p2.goto(BASE);
   await p2.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await intro(p2);
   await p2.waitForFunction(() => window.aeon.app.world?.kind === '3d', null, { timeout: 20000 });
   await p2.waitForTimeout(1500);
   const pose = () => p2.evaluate(() => window.aeon.app.world.rig.pose());
@@ -510,6 +530,7 @@ await test('Kinomodus: Desktop (Esc), Vollbild bleibt getrennt, 2D-Karte', async
   const p2 = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   await p2.goto(BASE);
   await p2.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await intro(p2);
   await p2.waitForTimeout(1200);
   await p2.keyboard.press('c');
   await p2.waitForTimeout(400);
@@ -532,12 +553,63 @@ await test('Kinomodus: Desktop (Esc), Vollbild bleibt getrennt, 2D-Karte', async
   await b2.close();
 });
 
+await test('Kampagne (Telefon): Startkarte, Mission → Ziel hervorgehoben, Belohnung, ausblenden, überspringen, bleibt nach Neuladen', async () => {
+  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', (e) => errors.push(e.message));
+  const T = async (sel, text) => { const l = text ? p2.locator(sel, { hasText: text }) : p2.locator(sel); try { await l.first().tap({ timeout: 8000 }); } catch { throw new Error(`Tippen fehlgeschlagen: ${sel} ${text ?? ''}`); } };
+  await p2.goto(BASE);
+  await p2.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await p2.waitForSelector('.modal-back', { timeout: 5000 });
+  const title = await p2.locator('.modal-back h2, .modal-back h3').first().textContent();
+  assert(/Der erste Funke/.test(title), `Startkarte: ${title}`);
+  await p2.screenshot({ path: SHOTS + 'campaign-start.png' });
+  await T('.modal-back .btn.primary');
+  await p2.waitForTimeout(300);
+  assert(await p2.locator('.actions .pulse.mhl').count() === 1, 'Impuls-Knopf nicht hervorgehoben');
+  for (let i = 0; i < 11; i++) { await T('.actions .pulse'); await p2.waitForTimeout(80); }
+  await p2.waitForFunction(() => document.querySelector('.guide .gt')?.textContent === 'Baue eine Funkenzelle', null, { timeout: 5000 });
+  const e0 = await p2.evaluate(() => window.aeon.game.state.res.energy.toNumber());
+  await T('.guide .g-main');
+  await p2.waitForSelector('.drawer.open [data-bid="spark_cell"] .mhl', { timeout: 4000 });
+  await p2.screenshot({ path: SHOTS + 'campaign-highlight.png' });
+  await T('[data-bid="spark_cell"] .bbtn');
+  await p2.waitForFunction(() => document.querySelector('.guide .gt')?.textContent === 'Fünf Funkenzellen', null, { timeout: 5000 });
+  const st = await p2.evaluate(() => window.aeon.game.state.campaign);
+  assert(st.done.c1a >= 0 && st.done.c1b >= 0, `nicht erledigt: ${JSON.stringify(st)}`);
+  assert(await p2.evaluate(() => window.aeon.game.state.res.energy.toNumber()) > e0 - 15, 'Belohnung fehlt'); // spent ~10, got +30
+  // overview, hide, show again, skip (on phones the band is hidden while a panel is open)
+  await T('.drawer-head .icon-btn');
+  await T('.guide .g-more');
+  await p2.waitForSelector('.drawer.open .mcard[data-m="c1a"].done');
+  await T('.drawer .camp-act .btn', 'ausblenden');
+  await p2.waitForTimeout(400);
+  assert(!(await p2.locator('.guide.k-mission').count()), 'Missionsleiste trotz Ausblenden');
+  await T('.drawer .camp-act .btn', 'anzeigen');
+  await T('.drawer .camp-act .btn', 'überspringen');
+  await T('.modal-back .btn', 'Überspringen');
+  await p2.waitForTimeout(1300);
+  const gt = await p2.locator('.guide .gt').textContent();
+  assert(gt === 'Materie gewinnen', `nach Überspringen: ${gt}`);
+  await p2.evaluate(() => window.aeon.game.save('e2e'));
+  await p2.waitForTimeout(800);
+  await p2.reload();
+  await p2.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await p2.waitForTimeout(1500);
+  const mt = await p2.locator('.modal-back h2, .modal-back h3').allTextContents();
+  assert(!mt.some((x) => /Der erste Funke/.test(x)), `Startkarte erscheint erneut: ${mt}`);
+  const gt2 = await p2.locator('.guide .gt').textContent();
+  assert(gt2 === 'Materie gewinnen', `nach Neuladen: ${gt2}`);
+  await ctx2.close();
+});
+
 await test('Navigation (Telefon): Navigator, Suche, Favorit, Pfad, Maßstab, Basis, Verlauf, Neu, Kamera getrennt', async () => {
   const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => errors.push(e.message));
   await p2.goto(BASE);
   await p2.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await intro(p2);
   await p2.evaluate(() => window.aeon.loadProfile('advanced'));
   await p2.waitForTimeout(1500);
   const place = () => p2.evaluate(() => window.aeon.app.place);

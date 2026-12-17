@@ -26,7 +26,7 @@ import { ABILITIES, abilityReady, click, useAbility } from '../engine/sim';
 import type { AbilityId, GameState } from '../engine/state';
 import type { Game } from '../game';
 import { advise, type Hint } from './advisor';
-import { fmt, fmtRate, fmtTime, h, resName, setText } from './dom';
+import { fmt, fmtCount, fmtRate, fmtTime, h, resName, setText } from './dom';
 import { ico, resGlyph } from './icons';
 import { modal } from './modal';
 import type { Panel } from './panel';
@@ -45,6 +45,8 @@ import { StatsPanel } from './panels/stats';
 import { ArchivePanel } from './panels/archive';
 import { DevPanel } from './panels/dev';
 import { FacilityPanel, PlacePanel } from './panels/place';
+import { CampaignPanel } from './panels/campaign';
+import { currentChapter, currentMission, evaluateCampaign, progressOf, type ChapterDef, type MissionDef } from '../engine/campaign';
 import { WorldUI } from './worldui';
 import { Navigator, type SheetMode } from './navigator';
 import { freshUnlocks, markSeen, visit } from '../engine/nav';
@@ -124,7 +126,7 @@ export class App {
     const more = new MorePanel(this);
     this.panels = [
       new BuildPanel(this), new ResearchPanel(this), new AutomationPanel(this), new ExpansionPanel(this), new PrestigePanel(this), more,
-      new ChallengesPanel(this), new AchievementsPanel(this), new StatsPanel(this), new ArchivePanel(this), new SettingsPanel(this), new DevPanel(this),
+      new CampaignPanel(this), new ChallengesPanel(this), new AchievementsPanel(this), new StatsPanel(this), new ArchivePanel(this), new SettingsPanel(this), new DevPanel(this),
       new PlacePanel(this), new FacilityPanel(this),
     ];
     this.tabs = this.panels.slice(0, 6);
@@ -135,7 +137,7 @@ export class App {
     game.on((e) => {
       if (e.type === 'toast') this.toast(e.text, e.kind);
       else if (e.type === 'offline') void this.showOffline(e.summary);
-      else if (e.type === 'loaded' || e.type === 'reset') { this.seedNav(); this.lastEra = this.game.state.era; this.marks = null; this.rebuildChips(); this.current?.invalidate(); this.audio.setEra(this.game.state.era); }
+      else if (e.type === 'loaded' || e.type === 'reset') { this.seedNav(); this.campSilent = true; this.lastEra = this.game.state.era; this.marks = null; this.rebuildChips(); this.current?.invalidate(); this.audio.setEra(this.game.state.era); }
       else if (e.type === 'log') this.onLog();
     });
     this.lastEra = game.state.era;
@@ -230,8 +232,11 @@ export class App {
     this.testFlag = h('div', { class: 'test-flag', style: 'display:none' }, 'Testprofil · Speicherstand geschützt');
 
     // guide banner (advisor's top hint)
-    this.guideEl = h('button', { class: 'guide', onclick: () => this.showAdvisor() },
-      h('span', { class: 'gi' }), h('span', { class: 'gt' }), h('span', { class: 'bar' }, h('i')), h('span', { class: 'gn' }), ico('chevron', 14));
+    // guide band: the current mission (tap = go there) or the advisor's top hint; the side
+    // button opens campaign + advisor overview
+    this.guideEl = h('div', { class: 'guide' },
+      h('button', { class: 'g-main', onclick: () => this.guideTap() }, h('span', { class: 'gi' }), h('span', { class: 'gt' }), h('span', { class: 'bar' }, h('i')), h('span', { class: 'gn num' })),
+      h('button', { class: 'g-more', title: 'Kampagne und Berater', 'aria-label': 'Kampagne und Berater', onclick: () => this.open('campaign') }, ico('chevron', 14)));
 
     // world dock
     this.dockEl = h('nav', { class: 'wdock', 'aria-label': 'Welt-Steuerung' });
@@ -539,6 +544,7 @@ export class App {
     // advisor: recompute ~1 Hz (cheap, but no need for 5 Hz)
     if (now - this.hintAt > 1000) { this.hintAt = now; this.hints = advise(s, rates); }
     this.updateGuide();
+    this.updateCampaign();
     // world view tag (manual view of another era)
     const w = this.world;
     {
@@ -590,9 +596,41 @@ export class App {
     this.wui.update();
   }
 
+  /** the mission the guide shows (null: campaign hidden or complete) */
+  get mission(): MissionDef | null {
+    const s = this.game.state;
+    return s.campaign.hidden ? null : currentMission(s);
+  }
+
+  private guideTap(): void {
+    const m = this.mission;
+    if (m) this.goMission(m); else this.showAdvisor();
+  }
+
   private updateGuide(): void {
     const s = this.game.state;
     const g = this.guideEl;
+    const m = this.mission;
+    const gi = g.querySelector('.gi')!;
+    const gn = g.querySelector('.gn')!;
+    const bar = g.querySelector('.bar i') as HTMLElement;
+    if (m) {
+      const c = currentChapter(s)!;
+      if (g.dataset.k !== `m:${m.id}`) {
+        g.dataset.k = `m:${m.id}`;
+        g.className = 'guide k-mission';
+        gi.replaceChildren(h('b', { class: 'gch num' }, String(c.n)));
+        setText(g.querySelector('.gt')!, m.title);
+        (g.querySelector('.g-main') as HTMLElement).title = `Kapitel ${c.n}: ${c.title} – ${m.text}`;
+      }
+      const p = m.goal(s);
+      const f = progressOf(s, m);
+      setText(gn, p.log ? `${Math.round(f * 100)} %` : `${fmtCount(Math.min(p.have, p.need))}/${fmtCount(p.need)}`);
+      bar.style.width = `${(f * 100).toFixed(1)}%`;
+      this.markMissionTab(m);
+      return;
+    }
+    this.markMissionTab(null);
     const off = !prefs.advisor;
     // with the advisor off, only the era goal / evolution is shown
     const top = (off ? this.hints.filter((x) => x.kind === 'goal') : this.hints)[0];
@@ -604,13 +642,111 @@ export class App {
     if (g.dataset.k !== key) {
       g.dataset.k = key;
       g.className = `guide k-${key}${top?.id === 'advance' ? ' ready' : ''}`;
-      g.querySelector('.gi')!.replaceChildren(top?.res ? resGlyph(top.res, 15, RES_BY_ID[top.res]?.color) : ico(top ? HINT_ICON[top.kind] : 'target', 15));
+      gi.replaceChildren(top?.res ? resGlyph(top.res, 15, RES_BY_ID[top.res]?.color) : ico(top ? HINT_ICON[top.kind] : 'target', 15));
+      (g.querySelector('.g-main') as HTMLElement).title = 'Berater';
     }
     g.classList.toggle('ready', top?.id === 'advance');
     setText(g.querySelector('.gt')!, text);
     const extra = off ? 0 : this.hints.length - 1;
-    setText(g.querySelector('.gn')!, extra > 0 ? `+${extra}` : '');
-    (g.querySelector('.bar i') as HTMLElement).style.width = `${(frac * 100).toFixed(1)}%`;
+    setText(gn, extra > 0 ? `+${extra}` : '');
+    bar.style.width = `${(frac * 100).toFixed(1)}%`;
+  }
+
+  private mtTab = '';
+  /** the tab where the current mission is done carries a marker */
+  private markMissionTab(m: MissionDef | null): void {
+    const p = m?.go?.panel;
+    const tab = p ? (this.tabs.some((t) => t.id === p) ? p : 'more') : '';
+    if (tab === this.mtTab) return;
+    this.mtTab = tab;
+    this.tabbar.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.classList.toggle('mt', b.dataset.tab === tab));
+  }
+
+  /** take the player to where a mission is done and highlight the control */
+  goMission(m: MissionDef): void {
+    const t = m.go;
+    if (!t) return;
+    if (this.cinematic) this.setCinematic(false);
+    if (t.pulse) { this.close(); this.toggleWorldSheet(false); this.highlight(this.actionsEl.querySelector('.pulse')); return; }
+    if (t.era) { this.close(); this.highlight(this.eraBadge); this.showEraInfo(); return; }
+    if (t.nav) { this.toggleWorldSheet(true, 'nav'); this.highlight(this.dockEl.querySelector('.d-world')); return; }
+    if (t.place) { this.go(t.place); return; }
+    if (t.panel) {
+      const p = this.panels.find((x) => x.id === t.panel);
+      if (!p || !p.visible()) { this.toast(`${m.title}: ${m.text}`, 'info'); return; }
+      this.open(t.panel);
+      if (!t.sel) { this.highlight(this.tabbar.querySelector(`[data-tab="${t.panel}"]`)); return; }
+      // after the panel has (re)built
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const el = this.drawerBody.querySelector<HTMLElement>(t.sel!);
+        if (el) { el.scrollIntoView({ block: 'center', behavior: prefs.reducedMotion ? 'auto' : 'smooth' }); this.highlight(el.querySelector('.bbtn, .btn') ?? el); }
+        else this.toast(m.text, 'info');
+      }));
+    }
+  }
+
+  private hlTimer = 0;
+  private hlEl: Element | null = null;
+  highlight(el: Element | null): void {
+    this.hlEl?.classList.remove('mhl');
+    clearTimeout(this.hlTimer);
+    if (!el) return;
+    el.classList.remove('mhl');
+    void (el as HTMLElement).offsetWidth;
+    el.classList.add('mhl');
+    this.hlEl = el;
+    this.hlTimer = window.setTimeout(() => el.classList.remove('mhl'), 4200);
+  }
+
+  private campSilent = true;
+  private campAt = 0;
+  /** 1 Hz: mark fulfilled missions, pay rewards, announce, open new chapter cards */
+  private updateCampaign(): void {
+    const s = this.game.state;
+    const now = performance.now();
+    if (now - this.campAt < 1000) return;
+    this.campAt = now;
+    const silent = this.campSilent;
+    this.campSilent = false;
+    const evs = evaluateCampaign(s, silent);
+    if (!silent && evs.length) {
+      for (const e of evs.slice(0, 3)) {
+        if (e.kind === 'chapter') { this.toast(`${e.title} abgeschlossen`, 'good'); this.audio.play('achievement'); }
+        else if (!s.campaign.hidden || e.side) this.toast(`${e.side ? 'Nebenziel' : 'Mission'} erfüllt: ${e.title}${e.reward ? ` · ${e.reward}` : ''}`, 'good');
+      }
+      if (!s.campaign.hidden) this.audio.play('buy');
+    }
+    // a new chapter begins: short story card (once per chapter, not while something else is shown)
+    const c = currentChapter(s);
+    if (c && c.n > s.campaign.seenCh) {
+      // a brand-new game opens with the chapter-1 card (start explanation); later chapters
+      // announce themselves without blocking; saves from before the campaign just catch up
+      const fresh = c.n === 1 && s.campaign.seenCh === 0;
+      if (fresh && !s.campaign.hidden) {
+        if (!this.cinematic && !document.body.classList.contains('in-seq') && !document.querySelector('.modal-back')) { s.campaign.seenCh = 1; this.showChapterCard(c, false); }
+      } else if (s.campaign.hidden || silent) s.campaign.seenCh = c.n;
+      else {
+        s.campaign.seenCh = c.n;
+        this.toast(`Neues Kapitel ${c.n}: ${c.title} – ${c.story}`, 'info');
+      }
+    }
+  }
+
+  /** chapter card: story, goals, start / hide campaign (replay = only reading) */
+  showChapterCard(c: ChapterDef, replay: boolean): void {
+    const s = this.game.state;
+    const body: Node[] = [
+      h('p', { class: 'muted small' }, `Kapitel ${c.n} von 15 · ${c.sub}`),
+      h('p', { class: 'lead' }, c.story),
+      h('ol', { class: 'cgoals' }, ...c.missions.map((m) => h('li', null, h('b', null, m.title), h('span', { class: 'small muted' }, ` – ${m.text}`)))),
+    ];
+    if (c.n === 1 && !replay) body.push(h('p', { class: 'small' }, 'Die Leiste oben zeigt immer die aktuelle Mission – antippen führt direkt dorthin. Alle Kapitel, Nebenziele und der Berater: Pfeil rechts daneben oder „Mehr → Kampagne“.'));
+    const btns = replay ? [{ label: 'Schließen', cls: 'primary', value: '' }]
+      : [{ label: 'Kampagne ausblenden', cls: 'ghost', value: 'hide' }, { label: 'Los geht\u2019s', cls: 'primary', value: 'go' }];
+    void modal(`${c.title}`, body, btns).then((v) => {
+      if (v === 'hide') { s.campaign.hidden = true; this.toast('Kampagne ausgeblendet – jederzeit unter „Mehr → Kampagne“ wieder einblendbar.', 'info'); }
+      else if (v === 'go') { const m = currentMission(s); if (m) this.goMission(m); }
+    });
   }
 
   /** advisor sheet: all current hints with a reason and a direct action */

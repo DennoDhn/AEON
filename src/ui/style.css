@@ -658,3 +658,51 @@ body { font-variant-numeric: tabular-nums; }
 .pb-home:disabled { opacity: 0.35; cursor: default; }
 .ws-sub small { text-transform: none; letter-spacing: 0; text-align: right; }
 .ws-sub .link { white-space: nowrap; }
+
+/* ---------------------------------------------------------------- campaign (Phase IV) */
+.guide { padding: 0; gap: 0; align-items: stretch; }
+.guide > button { border: 0; background: none; color: inherit; text-align: left; }
+.g-main { flex: 1; min-width: 0; display: flex; gap: 8px; align-items: center; padding: 6px 4px 6px 10px; }
+.g-more { width: 36px; flex-shrink: 0; display: grid; place-items: center; color: var(--muted) !important; border-left: 1px solid var(--line) !important; }
+.guide .gt { flex: 1; }
+.guide .gn { min-width: 6ch; text-align: right; }
+.guide.k-mission { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.guide.k-mission .gn { color: var(--accent); }
+.gch { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--accent); font-size: 10px; color: var(--accent); }
+@keyframes hlPulse { 0%, 100% { box-shadow: 0 0 0 2px var(--accent), 0 0 18px 2px color-mix(in srgb, var(--accent) 60%, transparent); } 50% { box-shadow: 0 0 0 2px var(--accent), 0 0 4px 0 transparent; } }
+.mhl { animation: hlPulse 1s ease-in-out 4; position: relative; z-index: 3; }
+.tabbar [data-tab].mt .ti::after { content: ''; position: absolute; right: -5px; bottom: -2px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.tabbar .ti { position: relative; }
+.chead { border-left: 2px solid var(--accent); padding: 2px 0 4px 10px; margin-bottom: 10px; }
+.chead h3 { margin: 2px 0 4px; font-size: 17px; }
+.chead p { margin: 0 0 8px; color: var(--titan); }
+.cdots { display: flex; align-items: center; gap: 4px; }
+.cdots i { width: 12px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); }
+.cdots i.on { background: var(--accent); }
+.cdots i.cur { background: color-mix(in srgb, var(--accent) 45%, transparent); box-shadow: 0 0 6px var(--accent); }
+.cdots span { margin-left: 6px; }
+.mlist { display: flex; flex-direction: column; gap: 6px; }
+.mcard { display: grid; grid-template-columns: 22px minmax(0, 1fr) 72px; gap: 8px; align-items: start; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: rgba(255, 255, 255, 0.02); }
+.mcard.done { opacity: 0.62; }
+.mcard.done .mchk { color: var(--ok, #7cf7c4); }
+.mcard.side { border-style: dashed; }
+.mcard.rep.ready { border-color: color-mix(in srgb, var(--gold) 60%, transparent); }
+.mchk { color: var(--accent); padding-top: 1px; }
+.mbody b { font-size: 13px; }
+.mbody p { margin: 2px 0 6px; color: var(--titan); }
+.mmeta { display: flex; align-items: center; gap: 8px; }
+.mbar { flex: 1; height: 4px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.mbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.4s var(--ease); }
+.mprog { font-size: 10.5px; color: var(--titan-dim); min-width: 11ch; text-align: right; white-space: nowrap; }
+.mgo, .mclaim { width: 72px; min-height: 34px; align-self: center; }
+.mcard > :nth-child(2):last-child { grid-column: 2 / span 2; }
+.camp-act { gap: 6px; margin: 10px 0 4px; }
+.camp-act .btn { display: inline-flex; align-items: center; gap: 4px; }
+h4.sec { margin: 16px 0 6px; font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--titan-dim); font-weight: 600; }
+.advice.compact .hint { padding: 7px 9px; }
+.advice.compact .hb p { font-size: 11px; }
+.chdone { display: flex; flex-direction: column; gap: 3px; }
+.chd { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; background: none; color: var(--text); text-align: left; }
+.chd b { color: var(--accent); font-family: var(--mono); font-size: 11px; }
+.chd small { color: var(--muted); font-size: 10px; }
+.cgoals { margin: 8px 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }

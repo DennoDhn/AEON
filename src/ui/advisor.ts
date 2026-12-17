@@ -116,7 +116,7 @@ export function advise(s: GameState, rates: Rates): Hint[] {
       const bp = bestProducer(s, rates, worst);
       const ut = bp ? null : unlockTechFor(s, worst);
       const stalled = !net.gt(0);
-      out.push({ id: 'goal', prio: stalled ? 1.5 : 3, kind: 'goal', res: worst, title: `Ziel ${ERAS[s.era]!.name}: ${name(worst)} ${fmt(s.res[worst] ?? Big.ZERO)} / ${fmt(a)}`,
+      out.push({ id: 'goal', prio: stalled ? 1.5 : 3, kind: 'goal', res: worst, title: `Ziel Zeitalter ${s.era + 1}: ${name(worst)} ${fmt(s.res[worst] ?? Big.ZERO)} / ${fmt(a)}`,
         why: stalled
           ? `${name(worst)} wächst derzeit nicht (Netto ${fmt(net)}/s)${(rates.prod[worst] ?? Big.ZERO).isZero() ? ' – es gibt noch keinen Erzeuger' : ' – der Verbrauch frisst die Produktion auf'}.${bp ? ` Baue ${bp.b.name}.` : ut ? ` Erforsche „${ut.name}“ – das schaltet ${ut.building} frei${ut.affordable ? ' (jetzt bezahlbar)' : ''}.` : ''}`
           : `Bei aktuellem Tempo noch ~${fmtTime(eta)}. ${bp ? `Stärkster Hebel: ${bp.b.name}${bp.perUnit ? ` (+${fmt(bp.perUnit)}/s je Stück)` : ''}.` : ''}`,

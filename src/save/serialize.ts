@@ -188,7 +188,7 @@ const strList = (x: unknown, max: number): string[] =>
   Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string' && v.length < 64).slice(0, max) : [];
 const numRec = (x: unknown): Record<string, number> => {
   const o: Record<string, number> = {};
-  if (isObj(x)) for (const [k, v] of Object.entries(x)) { const n = Number(v); if (Number.isFinite(n) && n >= 0) o[k] = n; }
+  if (isObj(x)) for (const [k, v] of Object.entries(x)) { const n = Number(v); if (Number.isFinite(n) && n >= -1) o[k] = n; }
   return o;
 };
 
