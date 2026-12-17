@@ -5,7 +5,7 @@ import { canAfford } from '../../engine/economy';
 import { expeditionCost, expeditionDuration, generateSystem, launchExpedition, maxExpeditions, type SystemInfo } from '../../engine/expeditions';
 import { hasFeature } from '../../engine/modifiers';
 import { contributeProject, projectRemaining, projectState } from '../../engine/progression';
-import { costChips, fmtTime, h, progress, seg, setProgress, setText } from '../dom';
+import { patchCosts, fmtTime, h, progress, seg, setProgress, setText } from '../dom';
 import { Panel } from '../panel';
 
 type Tab = 'projects' | 'expeditions' | 'artifacts';
@@ -55,7 +55,7 @@ export class ExpansionPanel extends Panel {
       const done = st.stage >= p.stages;
       const bar = progress(0, 'gold');
       const stageBar = progress(st.stage / p.stages);
-      const costEl = h('div', { class: 'row wrap', style: 'gap:4px' });
+      const costEl = h('div', { class: 'costs-row' });
       const btns = h('div', { class: 'row', style: 'gap:4px' });
       for (const [frac, label] of [[0.1, '10 %'], [0.5, '50 %'], [1, 'Alles']] as [number, string][]) {
         const b = h('button', { class: `btn small ${frac === 1 ? 'gold' : 'ghost'}`, disabled: locked || done, onclick: () => {
@@ -69,7 +69,7 @@ export class ExpansionPanel extends Panel {
       if (locked) card.append(h('p', { class: 'tiny muted' }, `Ab Zeitalter ${p.era}.`));
       else if (done) card.append(h('p', { class: 'good small' }, '✓ Vollendet'));
       else {
-        card.append(h('div', { class: 'small muted' }, 'Fortschritt dieser Stufe:'), bar, h('div', { class: 'row wrap', style: 'justify-content:space-between;gap:6px' }, costEl, btns));
+        card.append(h('div', { class: 'small muted' }, 'Fortschritt dieser Stufe:'), bar, h('div', { class: 'proj-act' }, costEl, btns));
         this.bind(() => {
           const rem = projectRemaining(this.s, p.id);
           if (!rem) return;
@@ -77,7 +77,7 @@ export class ExpansionPanel extends Panel {
           let frac = 0, n = 0;
           for (const [r, a] of Object.entries(total)) { frac += 1 - (rem[r] ?? Big.ZERO).div(Math.max(a, 1e-300)).toNumber(); n++; }
           setProgress(bar, n ? frac / n : 0);
-          costEl.replaceChildren(...costChips(rem, this.s.res, this.game.rates.net));
+          patchCosts(costEl, rem, this.s.res, this.game.rates.net);
         });
       }
       this.el.append(card);
@@ -120,14 +120,14 @@ export class ExpansionPanel extends Panel {
   private systemCard(sys: SystemInfo): HTMLElement {
     const s = this.s;
     const running = s.exp.active.some((a) => a.sys === sys.index);
-    const costEl = h('div', { class: 'row wrap', style: 'gap:4px' });
+    const costEl = h('div', { class: 'costs-row' });
     const btn = h('button', { class: 'btn primary', onclick: () => {
       if (launchExpedition(this.s, sys.index)) { this.app.audio.play('launch'); this.invalidate(); } else this.app.audio.play('error');
     } }, running ? 'Unterwegs …' : 'Expedition starten');
     const planets = h('div', { class: 'planets' }, ...sys.planets.map((p) => h('span', { class: 'planet', title: p.kind, style: `background:${p.color};width:${8 + p.size * 8}px;height:${8 + p.size * 8}px;${p.ring ? 'box-shadow:0 0 0 2px rgba(255,255,255,.35)' : ''}` })));
     const dangerTxt = sys.danger < 0.25 ? 'gering' : sys.danger < 0.5 ? 'mittel' : sys.danger < 0.75 ? 'hoch' : 'extrem';
     this.bind(() => {
-      costEl.replaceChildren(...costChips(expeditionCost(this.s, sys), this.s.res, this.game.rates.net));
+      patchCosts(costEl, expeditionCost(this.s, sys), this.s.res, this.game.rates.net);
       btn.disabled = running || this.s.exp.active.length >= maxExpeditions(this.s) || !canAfford(this.s, expeditionCost(this.s, sys));
     });
     return h('div', { class: 'card' },

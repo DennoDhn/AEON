@@ -273,6 +273,48 @@ export function formatBig(v: BigLike, notation: Notation = 'compact', digits = 2
   }
 }
 
+/**
+ * Display formatting with a stable shape: always three significant digits
+ * (trailing zeros kept: 1.20K, 12.0K, 120K), compact suffixes up to Dc and
+ * scientific notation beyond, so a value's text width only changes at rare
+ * magnitude thresholds – never from tick to tick. The simulation keeps full
+ * precision; only the presentation is fixed.
+ */
+export const STABLE_SUFFIX_MAX = 12; // '', K … Dc  (e0 … e35)
+function sig3(mm: number): string {
+  return mm < 10 ? mm.toFixed(2) : mm < 100 ? mm.toFixed(1) : mm.toFixed(0);
+}
+export function formatStable(v: BigLike, notation: Notation = 'compact'): string {
+  const b = Big.from(v);
+  if (b.isZero()) return '0';
+  if (b.isNeg()) return '\u2212' + formatStable(b.neg(), notation);
+  // renormalise so that rounding to 3 digits never produces "1000K"
+  let m = Number(b.m.toPrecision(3));
+  let e = b.e;
+  if (m >= 10) { m /= 10; e += 1; }
+  if (e >= 1e6) return 'e' + formatStable(Big.fromNumber(e), 'scientific');
+  if (e < -2) return `${m.toFixed(2)}e${e}`;
+  if (e < 3) return sig3(m * Math.pow(10, e));
+  switch (notation) {
+    case 'scientific':
+      return `${m.toFixed(2)}e${e}`;
+    case 'engineering': {
+      const e3 = Math.floor(e / 3) * 3;
+      return `${sig3(m * Math.pow(10, e - e3))}e${e3}`;
+    }
+    case 'letters': {
+      const group = Math.floor(e / 3);
+      return `${sig3(m * Math.pow(10, e - group * 3))}${letterSuffix(group)}`;
+    }
+    case 'compact':
+    default: {
+      const group = Math.floor(e / 3);
+      if (group < STABLE_SUFFIX_MAX) return `${sig3(m * Math.pow(10, e - group * 3))}${COMPACT_SUFFIXES[group]}`;
+      return `${m.toFixed(2)}e${e}`;
+    }
+  }
+}
+
 /** Geometric bulk cost: base * r^owned * (r^n - 1)/(r - 1). */
 export function bulkCost(base: Big, r: number, owned: number, n: number): Big {
   if (n <= 0) return Big.ZERO;

@@ -18,7 +18,10 @@ const results = [];
 let failed = 0;
 const errors = [];
 
+// ONLY=<regex> runs just the matching tests (plus the boot test they rely on)
+const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY, 'i') : null;
 async function test(name, fn) {
+  if (ONLY && !ONLY.test(name) && !name.startsWith('Boot')) return;
   const t0 = Date.now();
   try {
     await fn();
@@ -365,6 +368,65 @@ await test('Kontextverlust: 3D schaltet nach 5 s auf die 2D-Karte um, Spiel läu
   await p2.close();
   assert(errs2.filter((e) => !/GPU stall|GL Driver/.test(e)).length === 0, errs2.join(' | '));
 });
+
+// UI stability: resources jump across 150 orders of magnitude every 120 ms;
+// no button may move, resize or lose its scroll position in any panel
+async function measureStability(pg, label) {
+  const sample = () => pg.evaluate(() => {
+    const out = {};
+    window.__jid = window.__jid ?? 0;
+    const root = document.querySelector('.drawer.open .drawer-body') ?? document.body;
+    root.querySelectorAll('button').forEach((b) => {
+      if (b.closest('.pins')) return; // world-anchored pins follow the camera by design
+      const r = b.getBoundingClientRect();
+      if (r.width === 0 || r.bottom < 0 || r.top > innerHeight) return;
+      if (!b.__jid) b.__jid = ++window.__jid;
+      out[b.__jid] = [r.x, r.y, r.width, r.height, (b.textContent || '').trim().slice(0, 24)];
+    });
+    return { out, scroll: document.querySelector('.drawer.open .drawer-body')?.scrollTop ?? 0 };
+  });
+  const S = [];
+  for (let i = 0; i < 16; i++) { S.push(await sample()); await pg.waitForTimeout(130); }
+  const bad = [];
+  for (const k of Object.keys(S[0].out)) {
+    const xs = S.map((s) => s.out[k]).filter(Boolean);
+    if (xs.length < 2) continue;
+    const d = Math.max(...[0, 1, 2, 3].map((j) => Math.max(...xs.map((x) => x[j])) - Math.min(...xs.map((x) => x[j]))));
+    if (d > 0.5) bad.push(`${label}: „${xs[0][4]}“ ${d.toFixed(0)} px`);
+  }
+  const sc = S.map((s) => s.scroll);
+  if (Math.max(...sc) - Math.min(...sc) > 0.5) bad.push(`${label}: Scrollposition ${Math.min(...sc)}→${Math.max(...sc)}`);
+  return { bad, n: Object.keys(S[0].out).length };
+}
+for (const vp of [{ name: 'Telefon', o: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true } }, { name: 'Desktop', o: { viewport: { width: 1440, height: 900 } } }]) {
+  await test(`UI-Stabilität (${vp.name}): Knöpfe bewegen sich bei extrem schwankenden Werten nicht`, async () => {
+    const p2 = await (await browser.newContext(vp.o)).newPage();
+    await p2.goto(BASE);
+    await p2.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+    await p2.evaluate(() => window.aeon.loadProfile('advanced'));
+    await p2.waitForTimeout(1200);
+    await p2.evaluate(() => document.querySelectorAll('.modal-back').forEach((m) => m.remove()));
+    await p2.evaluate(async () => { const t = await window.aeon.devTools(); window.__stopStorm = t.startResourceStorm(() => window.aeon.game.state, 120, () => window.aeon.game.refreshRates()); });
+    const bad = [];
+    let buttons = 0;
+    for (const id of ['build', 'research', 'automation', 'expansion', 'prestige', 'place', 'facility', 'stats', 'archive', 'settings', null]) {
+      if (id === 'facility') await p2.evaluate(() => { const s = window.aeon.game.state; const [site, st] = Object.entries(s.world.sites).find(([, x]) => Object.keys(x.b).length); window.aeon.app.openFacility(site, Object.keys(st.b)[0]); });
+      else if (id) await p2.evaluate((i) => window.aeon.app.open(i), id);
+      else await p2.evaluate(() => window.aeon.app.close());
+      await p2.waitForTimeout(id ? 500 : 900);
+      await p2.evaluate(() => document.fonts.ready);
+      if (id) await p2.evaluate(() => { const b = document.querySelector('.drawer.open .drawer-body'); if (b) b.scrollTop = 300; });
+      await p2.waitForTimeout(300);
+      const r = await measureStability(p2, id ?? 'Hauptansicht');
+      bad.push(...r.bad); buttons += r.n;
+    }
+    await p2.evaluate(() => window.__stopStorm());
+    await p2.screenshot({ path: `${SHOTS}ui-stability-${vp.name}.png` });
+    await p2.close();
+    assert(buttons > 60, `zu wenige Knöpfe gemessen: ${buttons}`);
+    assert(bad.length === 0, bad.slice(0, 6).join(' | '));
+  });
+}
 
 await test('Keine Laufzeitfehler insgesamt', async () => {
   const real = errors.filter((e) => !/GPU stall|GL Driver/.test(e));

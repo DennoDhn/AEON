@@ -1,4 +1,4 @@
-import { Big, formatBig, type BigLike, type Notation } from '../core/bignum';
+import { Big, formatStable, type BigLike, type Notation } from '../core/bignum';
 import { resGlyph } from './icons';
 import { RES_BY_ID } from '../content/resources';
 
@@ -30,13 +30,20 @@ export const settings = {
   notation: 'compact' as Notation,
 };
 
-export function fmt(v: BigLike, digits = 2): string {
-  return formatBig(v, settings.notation, digits);
+/** display number: fixed shape (3 significant digits, see formatStable) */
+export function fmt(v: BigLike, _digits = 2): string {
+  return formatStable(v, settings.notation);
+}
+
+/** whole counts (buildings, levels): grouped digits, compact only from 1M */
+export function fmtCount(n: number): string {
+  if (!Number.isFinite(n)) return '∞';
+  return n < 1e6 ? Math.floor(n).toLocaleString('de-DE') : formatStable(n, settings.notation);
 }
 
 export function fmtRate(v: Big): string {
   const s = fmt(v.abs());
-  return `${v.isNeg() ? '−' : '+'}${s}/s`;
+  return `${v.isNeg() ? '\u2212' : '+'}${s}/s`;
 }
 
 export function fmtTime(sec: number): string {
@@ -61,17 +68,46 @@ export function resColor(id: string): string {
   return RES_BY_ID[id]?.color ?? '#fff';
 }
 
-/** Cost chips; marks unaffordable entries and estimates time to afford. */
+/** time until a cost is affordable at the current rate ('' when affordable or not growing) */
+export function etaText(c: Big, have: Big | undefined, rate: Big | undefined): string {
+  const h0 = have ?? Big.ZERO;
+  if (h0.gte(c) || !rate || !rate.gt(0)) return '';
+  return fmtTime(c.sub(h0).div(rate).toNumber());
+}
+
+function costChip(r: string): HTMLElement {
+  return h('span', { class: 'cost', 'data-r': r }, h('span', { class: 'cg', style: `color:${resColor(r)}` }, resGlyph(r, 13)), h('span', { class: 'cv num' }, ''));
+}
+
+function fillChip(el: HTMLElement, r: string, c: Big, have: Record<string, Big>, rates?: Record<string, Big>): void {
+  const ok = (have[r] ?? Big.ZERO).gte(c);
+  el.classList.toggle('ok', ok);
+  el.classList.toggle('no', !ok);
+  setText(el.lastElementChild!, fmt(c));
+  // the waiting time is a tooltip, never inline: its width changes every tick
+  const eta = ok ? '' : etaText(c, have[r], rates?.[r]);
+  const title = `${resName(r)}: ${fmt(c)}${eta ? ` – verfügbar in ${eta}` : ''}`;
+  if (el.title !== title) el.title = title;
+}
+
+/** Cost chips (fresh elements). Prefer patchCosts for anything that updates. */
 export function costChips(cost: Record<string, Big>, have: Record<string, Big>, rates?: Record<string, Big>): HTMLElement[] {
-  return Object.entries(cost).map(([r, c]) => {
-    const ok = (have[r] ?? Big.ZERO).gte(c);
-    let tip = '';
-    if (!ok && rates) {
-      const rate = rates[r];
-      if (rate && rate.gt(0)) tip = ` (${fmtTime(c.sub(have[r] ?? Big.ZERO).div(rate).toNumber())})`;
-    }
-    return h('span', { class: `cost ${ok ? 'ok' : 'no'}`, title: resName(r) }, h('span', { class: 'cg', style: `color:${resColor(r)}` }, resGlyph(r, 13)), fmt(c), tip ? h('span', { class: 'muted tiny' }, tip) : null);
-  });
+  return Object.entries(cost).map(([r, c]) => { const el = costChip(r); fillChip(el, r, c, have, rates); return el; });
+}
+
+/**
+ * Update a cost row in place: chips keep their DOM identity as long as the set
+ * of resources stays the same, so nothing is rebuilt or re-laid out per tick.
+ */
+export function patchCosts(box: HTMLElement, cost: Record<string, Big> | null, have: Record<string, Big>, rates?: Record<string, Big>): void {
+  const entries = cost ? Object.entries(cost) : [];
+  const key = entries.map(([r]) => r).join(',');
+  if (box.dataset.ck !== key) {
+    box.dataset.ck = key;
+    box.replaceChildren(...entries.map(([r]) => costChip(r)));
+  }
+  const kids = box.children;
+  entries.forEach(([r, c], i) => fillChip(kids[i] as HTMLElement, r, c, have, rates));
 }
 
 export function toggle(on: boolean, onChange: (v: boolean) => void, title = ''): HTMLButtonElement {

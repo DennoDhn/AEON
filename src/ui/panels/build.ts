@@ -4,7 +4,7 @@ import { ERAS } from '../../content/eras';
 import { buildingCost, buyBuilding, canAfford, isBuildingUnlocked, maxBuyable } from '../../engine/economy';
 import { hasFeature, markDirty, milestoneCount, nextMilestone } from '../../engine/modifiers';
 import { TECH_BY_ID } from '../../content/techs';
-import { costChips, fmt, h, resName, setText, toggle } from '../dom';
+import { fmt, fmtCount, h, patchCosts, resName, setText, toggle } from '../dom';
 import { resGlyph } from '../icons';
 import { Panel } from '../panel';
 import { prefs, savePrefs } from '../prefs';
@@ -88,10 +88,11 @@ export class BuildPanel extends Panel {
     const s = this.s;
     const unlocked = isBuildingUnlocked(s, b);
     const countEl = h('span', { class: 'bcount' }, '0');
-    const costEl = h('div', { class: 'row wrap', style: 'gap:4px;justify-content:flex-end' });
-    const buyBtn = h('button', { class: 'btn primary', disabled: !unlocked }, 'Bauen');
-    const outEl = h('div', { class: 'small muted' });
-    const effEl = h('div', { class: 'eff' });
+    const costEl = h('div', { class: 'costs' });
+    const buyN = h('span', { class: 'bn num' }, '');
+    const buyBtn = h('button', { class: 'btn primary bbtn', disabled: !unlocked }, h('span', null, 'Bauen'), buyN);
+    const outEl = h('div', { class: 'small muted line' });
+    const effEl = h('div', { class: 'eff line' }, '\u00a0');
     const msBar = h('div', { class: 'progress gold', style: 'height:3px' }, h('i'));
     const msTxt = h('span', { class: 'tiny muted' });
     buyBtn.addEventListener('click', () => {
@@ -110,11 +111,11 @@ export class BuildPanel extends Panel {
     if (b.kind === 'converter') meta.append(h('span', { class: 'pill' }, 'verbraucht: ', ...Object.keys(b.cons).map((r) => h('span', { class: 'cg', title: resName(r), style: `color:${RES_BY_ID[r]?.color}` }, resGlyph(r, 12)))));
     const right = h('div', { class: 'bbuy' }, costEl, buyBtn);
     const card = h('div', { class: `card bcard${unlocked ? '' : ' locked'}` },
-      h('div', null, h('div', { class: 'bname' }, countEl, h('h3', null, b.name)), h('p', null, b.desc), outEl, effEl),
+      h('div', { class: 'bmain' }, h('div', { class: 'bname' }, countEl, h('h3', null, b.name)), h('p', { class: 'bdesc' }, b.desc), outEl, effEl),
       right, meta, h('div', { class: 'ms' }, msBar, msTxt));
     if (!unlocked && b.requires) card.append(h('p', { class: 'small warn', style: 'grid-column:1/-1' }, `Benötigt Forschung: ${TECH_BY_ID[b.requires]?.name ?? b.requires}`));
     if (unlocked && (b.kind === 'converter' || b.kind === 'producer')) {
-      const pb = h('button', { class: 'btn tiny ghost', title: 'Betrieb pausieren/fortsetzen (keine Produktion, kein Verbrauch)' });
+      const pb = h('button', { class: 'btn tiny ghost pbtn', title: 'Betrieb pausieren/fortsetzen (keine Produktion, kein Verbrauch)' });
       const sync = () => { const on = !!this.s.paused[b.id]; pb.textContent = on ? 'Fortsetzen' : 'Pause'; pb.classList.toggle('warn', on); card.classList.toggle('paused', on); };
       pb.addEventListener('click', () => {
         if (this.s.paused[b.id]) { delete this.s.paused[b.id]; this.s.auto.goalPaused = this.s.auto.goalPaused.filter((x) => x !== b.id); }
@@ -139,15 +140,15 @@ export class BuildPanel extends Panel {
       const st = this.s;
       const rates = this.game.rates;
       const c = st.buildings[b.id] ?? 0;
-      setText(countEl, String(c));
+      setText(countEl, fmtCount(c));
       const amt = this.amount();
       const mx = maxBuyable(st, b.id);
       const n = amt === 'max' ? Math.max(1, mx) : amt;
       const cost = buildingCost(st, b.id, n);
       const ok = unlocked && (amt === 'max' ? mx > 0 : canAfford(st, cost));
-      costEl.replaceChildren(...costChips(cost, st.res, rates.net));
+      patchCosts(costEl, cost, st.res, rates.net);
       buyBtn.disabled = !ok;
-      setText(buyBtn, amt === 'max' ? `Bauen ×${mx}` : `Bauen ×${n}`);
+      setText(buyN, `×${fmtCount(amt === 'max' ? mx : n)}`);
       // output description
       const outs = rates.bOut[b.id];
       if (b.kind === 'booster' && b.boost) {
@@ -159,15 +160,16 @@ export class BuildPanel extends Panel {
       } else {
         setText(outEl, `Basis: ${Object.entries(b.prod).map(([r, v]) => `${resName(r)} ${fmt(v)}/s`).join(' · ')}`);
       }
+      if (outEl.title !== outEl.textContent) outEl.title = outEl.textContent ?? '';
       const eff = rates.eff[b.id];
       if (st.paused[b.id]) {
         setText(effEl, st.auto.goalPaused.includes(b.id) ? 'Pausiert durch Zielschutz (schont Ressourcen für das nächste Zeitalter)' : 'Pausiert');
-        effEl.className = 'eff warn';
+        effEl.className = 'eff line warn';
       } else if (eff !== undefined && eff < 0.995) {
         const short = Object.keys(b.cons).filter((r) => rates.bottlenecks.includes(r));
-        setText(effEl, `Auslastung ${(eff * 100).toFixed(0)} % – Engpass: ${short.map(resName).join(', ')}`);
-        effEl.className = 'eff bad';
-      } else setText(effEl, '');
+        setText(effEl, `Auslastung ${(eff * 100).toFixed(0).padStart(2, '\u2007')} % – Engpass: ${short.map(resName).join(', ')}`);
+        effEl.className = 'eff line bad';
+      } else { setText(effEl, '\u00a0'); effEl.className = 'eff line'; }
       const nm = nextMilestone(c);
       const prev = [0, 25, 50, 100, 200].filter((x) => x <= c).pop()!;
       const base = c >= 200 ? nm - 100 : prev;

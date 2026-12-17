@@ -18,7 +18,7 @@ import {
   groupInfo, infraCost, isOpen, lvMax, MODERN_MAX, modernize, modernizeCost, moveUnits, nodeBuildings, nodeOpenSites, nodeUnits, openCost, openSite,
   reachable, scanCost, scanTime, setGov, setMode, setOff, setPrio, setSpec, siteCapacity, siteLoad, SPEC_MIN_LOAD, startScan, suggestSpec, visible,
 } from '../../engine/world';
-import { costChips, fmt, h, progress, resName, setProgress, setText, toggle } from '../dom';
+import { patchCosts, fmt, h, progress, resName, setProgress, setText, toggle } from '../dom';
 import { ico, resGlyph } from '../icons';
 import { Panel } from '../panel';
 import { prefs } from '../prefs';
@@ -113,14 +113,16 @@ export class PlacePanel extends Panel {
     if (!st) { this.el.append(facts); this.buildLockedSite(n); return; }
     const capBar = progress(0);
     const capTxt = h('span', { class: 'small' });
-    const capWarn = h('p', { class: 'small warn', style: 'display:none' });
+    const capWarn = h('p', { class: 'small line' });
     this.bind(() => {
       const load = siteLoad(this.s, n.id), cap = siteCapacity(this.s, n.id);
       setProgress(capBar, load / Math.max(1, cap));
       capBar.classList.toggle('bad', load > cap);
       setText(capTxt, `Fläche: ${load} / ${cap} Anlagen`);
-      capWarn.style.display = load > cap ? '' : 'none';
-      setText(capWarn, `Überbelegt: ${load - cap} Anlagen arbeiten nur mit halber Leistung. Erschließung ausbauen oder Anlagen verlagern.`);
+      // always present (no layout jump when the site crosses its capacity)
+      capWarn.classList.toggle('bad', load > cap);
+      capWarn.classList.toggle('muted', load <= cap);
+      setText(capWarn, load > cap ? `Überbelegt: ${load - cap} Anlagen arbeiten nur mit halber Leistung. Erschließung ausbauen oder Anlagen verlagern.` : `Freie Fläche: ${cap - load} Anlagen.`);
     });
     this.el.append(facts, h('div', { class: 'pl-cap' }, capTxt, capBar), capWarn);
 
@@ -136,17 +138,22 @@ export class PlacePanel extends Panel {
         for (const [r, v] of Object.entries(g.out)) out[r] = (out[r] ?? Big.ZERO).add(v);
         for (const [r, v] of Object.entries(g.inp)) inp[r] = (inp[r] ?? Big.ZERO).add(v);
       }
-      const key = Object.keys(out).concat(Object.keys(inp)).join();
+      // the rows come from what the site's facilities *can* produce/consume, not
+      // from the current (possibly zero) rates: the layout never changes per tick
+      const bids = Object.keys(this.s.world.sites[n.id]?.b ?? {}).filter((x) => BLD_BY_ID[x]);
+      const outK = [...new Set(bids.flatMap((x) => Object.keys(BLD_BY_ID[x]!.prod)))];
+      const inK = [...new Set(bids.flatMap((x) => Object.keys(BLD_BY_ID[x]!.cons)))];
+      const key = outK.join() + '/' + inK.join();
       if (sum.dataset.k !== key) {
         sum.dataset.k = key;
-        sum.replaceChildren(
+        sum.replaceChildren(...[
           h('div', { class: 'tiny muted' }, 'Erzeugung am Standort'),
-          h('div', { class: 'flows' }, ...rateLine(out).map(([r]) => h('span', { class: 'fl', 'data-r': `o${r}` }, h('span', { style: `color:${RES_BY_ID[r]?.color}` }, resGlyph(r, 13)), h('b'))), rateLine(out).length ? null : h('span', { class: 'muted small' }, '—')),
-          h('div', { class: 'tiny muted', style: rateLine(inp).length ? '' : 'display:none' }, 'Verbrauch'),
-          h('div', { class: 'flows' }, ...rateLine(inp).map(([r]) => h('span', { class: 'fl neg', 'data-r': `i${r}` }, h('span', { style: `color:${RES_BY_ID[r]?.color}` }, resGlyph(r, 13)), h('b')))));
+          h('div', { class: 'flows' }, ...outK.map((r) => h('span', { class: 'fl', 'data-r': `o${r}`, title: resName(r) }, h('span', { style: `color:${RES_BY_ID[r]?.color}` }, resGlyph(r, 13)), h('b'))), outK.length ? null : h('span', { class: 'muted small' }, '—')),
+          inK.length ? h('div', { class: 'tiny muted' }, 'Verbrauch') : null,
+          inK.length ? h('div', { class: 'flows' }, ...inK.map((r) => h('span', { class: 'fl neg', 'data-r': `i${r}`, title: resName(r) }, h('span', { style: `color:${RES_BY_ID[r]?.color}` }, resGlyph(r, 13)), h('b')))) : null].filter((x): x is HTMLDivElement => !!x));
       }
-      for (const [r, v] of Object.entries(out)) { const e = sum.querySelector(`[data-r="o${r}"] b`); if (e) setText(e, `${fmt(v)}/s`); }
-      for (const [r, v] of Object.entries(inp)) { const e = sum.querySelector(`[data-r="i${r}"] b`); if (e) setText(e, `−${fmt(v)}/s`); }
+      for (const r of outK) { const e = sum.querySelector(`[data-r="o${r}"] b`); if (e) setText(e, `${fmt(out[r] ?? Big.ZERO)}/s`); }
+      for (const r of inK) { const e = sum.querySelector(`[data-r="i${r}"] b`); if (e) setText(e, `\u2212${fmt(inp[r] ?? Big.ZERO)}/s`); }
     });
     this.el.append(sum);
 
@@ -186,17 +193,17 @@ export class PlacePanel extends Panel {
     for (const k of INFRA_IDS) {
       const def = INFRA[k];
       const lv = h('b', { class: 'num' });
-      const cost = h('div', { class: 'row wrap', style: 'gap:4px' });
+      const cost = h('div', { class: 'costs-row' });
       const btn = h('button', { class: 'btn sm' }, 'Ausbauen');
-      const why = h('span', { class: 'tiny muted' });
+      const why = h('div', { class: 'tiny muted line' }, '\u00a0');
       btn.addEventListener('click', () => { if (buildInfra(this.s, n.id, k)) { this.changed(); this.app.audio.play('buy'); } else this.app.audio.play('error'); });
       this.bind(() => {
         const cur = this.s.world.sites[n.id]?.infra[k] ?? 0;
         setText(lv, `${cur}/${def.max}`);
         const c = canInfra(this.s, n.id, k);
         btn.disabled = !c.ok;
-        setText(why, c.ok ? '' : c.why);
-        cost.replaceChildren(...(cur < def.max ? costChips(infraCost(this.s, n.id, k), this.s.res, this.game.rates.net) : []));
+        setText(why, c.ok ? '\u00a0' : c.why);
+        patchCosts(cost, cur < def.max ? infraCost(this.s, n.id, k) : null, this.s.res, this.game.rates.net);
       });
       this.el.append(h('div', { class: 'card irow' }, h('div', null, h('div', { class: 'row' }, h('h3', null, def.name), lv), h('p', { class: 'small muted' }, def.desc), why), h('div', { class: 'bbuy' }, cost, btn)));
     }
@@ -221,15 +228,15 @@ export class PlacePanel extends Panel {
     } else if (!s.world.known[n.id]) {
       const c = canScan(s, n.id);
       const btn = h('button', { class: 'btn primary', disabled: !c.ok, onclick: () => { if (startScan(this.s, n.id)) { this.app.audio.play('launch'); this.invalidate(); } else this.app.audio.play('error'); } }, ico('target', 15), ' Erkunden');
-      const cost = h('div', { class: 'row wrap', style: 'gap:4px' });
-      const why = h('p', { class: 'tiny muted' });
-      this.bind(() => { const k = canScan(this.s, n.id); btn.disabled = !k.ok; setText(why, k.ok ? `Dauer: ${scanTime(n.id)} s` : k.why); cost.replaceChildren(...costChips(scanCost(n.id), this.s.res, this.game.rates.net)); });
+      const cost = h('div', { class: 'costs-row' });
+      const why = h('p', { class: 'tiny muted line' }, '\u00a0');
+      this.bind(() => { const k = canScan(this.s, n.id); btn.disabled = !k.ok; setText(why, k.ok ? `Dauer: ${scanTime(n.id)} s` : k.why); patchCosts(cost, scanCost(n.id), this.s.res, this.game.rates.net); });
       box.append(h('h3', null, 'Unerforschtes Gebiet'), h('p', { class: 'small muted' }, 'Eine Expedition vermisst das Gebiet und seine Vorkommen. Danach kann es erschlossen werden.'), h('div', { class: 'bbuy' }, cost, btn), why);
     } else {
       const btn = h('button', { class: 'btn primary', onclick: () => { if (openSite(this.s, n.id)) { this.changed(); this.app.audio.play('buyBig'); this.app.go(n.id); } else this.app.audio.play('error'); } }, ico('expansion', 15), ' Erschließen');
-      const cost = h('div', { class: 'row wrap', style: 'gap:4px' });
-      const why = h('p', { class: 'tiny muted' });
-      this.bind(() => { const k = canOpen(this.s, n.id); btn.disabled = !k.ok; setText(why, k.ok ? '' : k.why); cost.replaceChildren(...costChips(openCost(n.id), this.s.res, this.game.rates.net)); });
+      const cost = h('div', { class: 'costs-row' });
+      const why = h('p', { class: 'tiny muted line' }, '\u00a0');
+      this.bind(() => { const k = canOpen(this.s, n.id); btn.disabled = !k.ok; setText(why, k.ok ? '\u00a0' : k.why); patchCosts(cost, openCost(n.id), this.s.res, this.game.rates.net); });
       box.append(h('h3', null, 'Erkundet – bereit zur Erschließung'), h('p', { class: 'small muted' }, `Grundfläche ${n.cap} Anlagen. Neue Anlagen passender Bauweise werden automatisch dort errichtet, wo sie am meisten leisten – oder gezielt hier.`), h('div', { class: 'bbuy' }, cost, btn), why);
     }
     this.el.append(box);
@@ -277,7 +284,7 @@ export class PlacePanel extends Panel {
       const c = buildingCost(st, b.id, n);
       btn.disabled = amt === 'max' ? mx <= 0 : !canAfford(st, c);
       setText(btn, amt === 'max' ? `Bauen ×${mx}` : `Bauen ×${n}`);
-      cost.replaceChildren(...costChips(c, st.res, this.game.rates.net));
+      patchCosts(cost, c, st.res, this.game.rates.net);
       setText(have, `hier ${st.world.sites[site]?.b[b.id] ?? 0} · gesamt ${st.buildings[b.id] ?? 0}`);
     });
     return h('div', { class: 'card brow' },
@@ -415,10 +422,9 @@ export class FacilityPanel extends Panel {
       }
       if (eff !== undefined && eff < 0.995 && !g?.off) {
         const short = Object.keys(b.cons).filter((r) => this.game.rates.bottlenecks.includes(r));
-        effMsg.style.display = '';
-        effMsg.className = 'small bad';
+        effMsg.className = 'small bad effmsg';
         setText(effMsg, `Engpass bei ${short.map(resName).join(', ') || 'Eingangsstoffen'}: Die Anlagen laufen nur zu ${Math.round(eff * 100)} %. Mehr Zulieferer bauen, Sparbetrieb wählen oder Priorität erhöhen.`);
-      } else effMsg.style.display = 'none';
+      } else { effMsg.className = 'small muted effmsg'; setText(effMsg, g?.off ? 'Abgeschaltet: keine Produktion, kein Verbrauch.' : 'Läuft mit voller Auslastung – alle Eingangsstoffe sind ausreichend vorhanden.'); }
     });
 
     // multiplier breakdown
@@ -469,7 +475,7 @@ export class FacilityPanel extends Panel {
       const c = buildingCost(ss, b.id, k);
       bbtn.disabled = !unlocked || (amt === 'max' ? mx <= 0 : !canAfford(ss, c));
       setText(bbtn, `Hier bauen ×${amt === 'max' ? mx : k}`);
-      bcost.replaceChildren(...costChips(c, ss.res, this.game.rates.net));
+      patchCosts(bcost, c, ss.res, this.game.rates.net);
       const free = siteCapacity(ss, site) - siteLoad(ss, site);
       setText(ovw, free < k ? (free <= 0 ? 'Standort voll: zusätzliche Anlagen arbeiten mit halber Leistung.' : `Nur noch Platz für ${free}.`) : '');
     });
@@ -488,7 +494,7 @@ export class FacilityPanel extends Panel {
         mbtn.disabled = !c.ok;
         setText(mbtn, `Modernisieren → Stufe ${Math.min(MODERN_MAX, lv + 1)}`);
         setText(mwhy, c.ok ? `+4 % Produktion, +2 % Verbrauch je Stufe (${lv}/${lvMax(ss, b)} freigeschaltet)` : c.why);
-        mcost.replaceChildren(...(lv < MODERN_MAX && (ss.world.sites[site]?.b[b.id] ?? 0) > 0 ? costChips(modernizeCost(ss, site, b.id), ss.res, this.game.rates.net) : []));
+        patchCosts(mcost, lv < MODERN_MAX && (ss.world.sites[site]?.b[b.id] ?? 0) > 0 ? modernizeCost(ss, site, b.id) : null, ss.res, this.game.rates.net);
       });
       ctl.append(h('div', { class: 'crow2' }, h('span', null, 'Modernisierung'), h('div', { class: 'bbuy' }, mcost, mbtn)), mwhy);
 
@@ -549,9 +555,9 @@ export class FacilityPanel extends Panel {
     if (!rel.length) this.el.append(h('p', { class: 'small muted' }, 'Keine offenen Forschungen mit direktem Bezug.'));
     for (const { t, st: ts } of rel) {
       const btn = h('button', { class: 'btn sm', disabled: ts !== 'available' }, ts === 'available' ? 'Erforschen' : 'gesperrt');
-      const cost = h('div', { class: 'row wrap', style: 'gap:4px' });
+      const cost = h('div', { class: 'costs-row' });
       btn.addEventListener('click', () => { if (research(this.s, t.id)) { this.app.audio.play('research'); this.game.refreshRates(); this.invalidate(); } else this.app.audio.play('error'); });
-      this.bind(() => { if (ts === 'available') { btn.disabled = !canResearch(this.s, t.id); cost.replaceChildren(...costChips(techCost(this.s, t), this.s.res, this.game.rates.net)); } });
+      this.bind(() => { if (ts === 'available') { btn.disabled = !canResearch(this.s, t.id); patchCosts(cost, techCost(this.s, t), this.s.res, this.game.rates.net); } });
       this.el.append(h('div', { class: 'card brow' }, h('div', null, h('h3', null, t.name), h('p', { class: 'tiny muted' }, t.desc)), h('div', { class: 'bbuy' }, cost, btn)));
     }
   }

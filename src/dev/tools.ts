@@ -291,3 +291,26 @@ export function buildProfile(id: ProfileId, seed = 12345, onProgress?: (f: numbe
 }
 
 export { SAVE_VERSION };
+
+// ------------------------------------------------------------------ UI stress
+
+/**
+ * "Ressourcen-Sturm": every `ms` each resource jumps to another order of
+ * magnitude (1 … 1e150, occasionally 0) – the worst case for UI layout
+ * stability. Marks the save as a test. Returns a stop function.
+ */
+export function startResourceStorm(getState: () => GameState, ms = 120, onTick?: () => void): () => void {
+  markTest(getState(), 'UI-Stresstest: Ressourcen-Sturm');
+  const EXP = [0, 1, 3, 7, 12, 33, 64, 150, 2, 0.5, -1];
+  let k = 0;
+  const id = setInterval(() => {
+    const s = getState();
+    k++;
+    for (const r of Object.keys(s.res)) {
+      const e = EXP[(k + r.length) % EXP.length]!;
+      s.res[r] = e < 0 ? Big.ZERO : Big.pow10(e).mul(1 + (k % 7) * 1.1);
+    }
+    onTick?.();
+  }, ms);
+  return () => clearInterval(id);
+}

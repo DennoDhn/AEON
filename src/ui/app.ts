@@ -472,21 +472,22 @@ export class App {
     for (const r of PRODUCIBLE) {
       const have = s.res[r.id] ?? Big.ZERO;
       const net = rates.net[r.id] ?? Big.ZERO;
-      const show = r.era <= s.era && (!have.isZero() || !net.isZero() || r.id === 'energy');
+      // once shown, a chip stays (no strip reflow when a value touches zero)
+      const show = r.era <= s.era && (!have.isZero() || !net.isZero() || r.id === 'energy' || this.chips.has(r.id));
       if (!show) { const c = this.chips.get(r.id); if (c) c.el.style.display = 'none'; continue; }
       const c = this.ensureChip(r.id);
       c.el.style.display = '';
       c.have = have; c.net = net; c.t = now; c.cap = rates.caps[r.id] ?? null;
       c.last = fmt(have);
       c.v.textContent = c.last;
-      setText(c.r, net.isZero() ? '' : fmtRate(net));
+      setText(c.r, net.isZero() ? '\u00a0' : fmtRate(net));
       c.r.classList.toggle('neg', net.isNeg());
       c.el.classList.toggle('capped', !!c.cap && have.gte(c.cap.mul(0.999)));
       c.el.classList.toggle('short', rates.bottlenecks.includes(r.id));
     }
     for (const l of ['echoes', 'sparks', 'cores', 'shards', 'ip']) {
       const v = s.res[l] ?? Big.ZERO;
-      if (v.isZero()) { const c = this.chips.get(l); if (c) c.el.style.display = 'none'; continue; }
+      if (v.isZero() && !this.chips.has(l)) continue;
       const c = this.ensureChip(l);
       c.el.style.display = '';
       c.have = v; c.net = Big.ZERO;

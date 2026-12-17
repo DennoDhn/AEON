@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Big, bulkCost, formatBig, maxAffordable } from '../src/core/bignum';
+import { Big, bulkCost, formatBig, formatStable, maxAffordable } from '../src/core/bignum';
 
 describe('Big', () => {
   it('normalizes and compares', () => {
@@ -53,5 +53,40 @@ describe('Big', () => {
     expect(n).toBe(10);
     expect(maxAffordable(base, r, 5, c10.mul(0.999))).toBe(9);
     expect(maxAffordable(base, r, 0, Big.raw(1, 500))).toBeGreaterThan(7000);
+  });
+});
+
+describe('formatStable (UI display)', () => {
+  it('keeps three significant digits incl. trailing zeros', () => {
+    expect(formatStable(1200)).toBe('1.20K');
+    expect(formatStable(12000)).toBe('12.0K');
+    expect(formatStable(120000)).toBe('120K');
+    expect(formatStable(5)).toBe('5.00');
+    expect(formatStable(0)).toBe('0');
+    expect(formatStable(-1500)).toBe('\u22121.50K');
+  });
+  it('never rounds up into a 4-digit mantissa', () => {
+    expect(formatStable(999_999)).toBe('1.00M');
+    expect(formatStable(999.6)).toBe('1.00K');
+    expect(formatStable(Big.raw(9.999, 40))).toBe('1.00e41');
+  });
+  it('has a bounded, mostly constant width over 300 orders of magnitude', () => {
+    const lens = new Set<number>();
+    for (let e = 0; e < 300; e += 0.37) {
+      const s = formatStable(Big.pow10(e));
+      expect(s).not.toMatch(/NaN|undefined|Infinity/);
+      lens.add(s.length);
+      expect(s.length).toBeLessThanOrEqual(8);
+    }
+    expect(lens.size).toBeLessThanOrEqual(6);
+  });
+  it('width does not depend on the digits within one magnitude', () => {
+    const w = (x: number) => formatStable(x).length;
+    for (const base of [1e3, 1e6, 1e12, 1e30]) {
+      const ws = [1.01, 2.5, 3.33, 7.77, 9.9].map((f) => w(base * f));
+      expect(new Set(ws).size).toBe(1);
+    }
+    expect(formatStable(Big.raw(1.5, 45))).toBe('1.50e45');
+    expect(formatStable(Big.raw(1.5, 2e6))).toMatch(/^e2\.00e6$/);
   });
 });

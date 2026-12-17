@@ -3,7 +3,7 @@ import { ERAS } from '../../content/eras';
 import type { Branch } from '../../content/buildings';
 import { hasFeature } from '../../engine/modifiers';
 import { canResearch, research, techCost, techStatus, type TechStatus } from '../../engine/progression';
-import { costChips, h, seg, toggle } from '../dom';
+import { patchCosts, h, seg, toggle } from '../dom';
 import { Panel } from '../panel';
 
 type Filter = 'available' | 'all' | 'done';
@@ -119,7 +119,7 @@ export class ResearchPanel extends Panel {
         hasFeature(s, 'autoresearch') && !s.auto.queue.includes(t.id) ? h('button', { class: 'btn ghost small', onclick: () => { this.s.auto.queue.push(t.id); this.invalidate(); } }, '+ Warteschlange') : null, btn)));
       this.bind(() => {
         const cost = techCost(this.s, t);
-        costEl.replaceChildren(...costChips(cost, this.s.res, this.game.rates.net));
+        patchCosts(costEl, cost, this.s.res, this.game.rates.net);
         btn.disabled = !canResearch(this.s, t.id);
       });
     } else if (st === 'locked' || st === 'blocked' || st === 'excluded') {
