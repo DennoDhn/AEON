@@ -96,7 +96,12 @@ Weitere Dokumentation:
 
 Einmalige Einstellung im Repository: *Settings → Pages → Build and deployment → Source: **GitHub Actions***.
 
-**Aktueller Stand (16.12.2026, Commit `cd7bfbc`):** <https://dennodhn.github.io/AEON/> per Browser geprüft. Der gebaute Stand wird ausgeliefert, die Genesis-Szene rendert und die Schriften laden. Der Service Worker ist registriert (Scope `/AEON/`) und kontrolliert die Seite, der Offline-Neustart funktioniert. Es gab keine Konsolenfehler und keine fehlgeschlagenen Anfragen.
+**Aktueller Stand (17.12.2026, Version 0.3.0, Commit `6719641`):** Workflow „Deploy to GitHub Pages“ erfolgreich. <https://dennodhn.github.io/AEON/> im Browser geprüft (headless Chromium, Telefon-Viewport):
+- ausgeliefert wird der Build 0.3.0 (Service-Worker-Cache `aeon-0.3.0-…`), Spielstand-Version 5;
+- mit WebGL: 3D-Welt startet an der ersten Basis, Anlage bauen → Schild antippen → Volllast hebt die Energierate von 0,841 auf 1,262/s, „Ebene hinauf“ führt in die Region;
+- ohne WebGL (`--disable-3d-apis`): derselbe Ablauf auf der 2D-Karte;
+- keine Konsolenfehler, keine fehlgeschlagenen Anfragen, Service Worker registriert.
+
 Die Pages-Quelle steht im Repository noch auf „Deploy from a branch“. Deshalb läuft neben dem Actions-Deployment bei jedem Push zusätzlich GitHub's Legacy-Jekyll-Build (`pages build and deployment`). Bisher hat jedes Mal das Actions-Deployment als letztes veröffentlicht. Garantiert ist diese Reihenfolge aber nicht: gewinnt der Legacy-Build, wären die rohen Quellen online (weißer Bildschirm). Der Versuch, das im Workflow per `workflow_run` abzufangen, funktioniert nicht, weil GitHub für diesen internen Build keinen solchen Trigger auslöst. Er wurde daher wieder entfernt. Die Einstellung lässt sich aus dieser Entwicklungsumgebung nicht ändern (API-Zugriff 403). **Kleinster manueller Schritt:** obige Einstellung auf „GitHub Actions“ umstellen.
 
 Lizenzen von Drittinhalten: Three.js (MIT), Exo 2 und JetBrains Mono (SIL Open Font License 1.1, über `@fontsource-variable`). Audio ist vollständig prozedural erzeugt; es werden keine Audiodateien verwendet.
