@@ -67,7 +67,7 @@ export class AutomationPanel extends Panel {
         const list = BUILDINGS.filter((b) => b.era === e && isBuildingUnlocked(s, b));
         if (!list.length) continue;
         const allOn = list.every((b) => s.auto.autobuy[b.id]);
-        byEra.append(h('button', { class: `btn tiny ${allOn ? 'primary' : 'ghost'}`, onclick: () => { for (const b of list) this.s.auto.autobuy[b.id] = !allOn; this.invalidate(); } }, `Z${e} ${allOn ? 'aus' : 'an'}`));
+        byEra.append(h('button', { class: `btn tiny ${allOn ? 'primary' : 'ghost'}`, 'data-autobuy-era': String(e), onclick: () => { for (const b of list) this.s.auto.autobuy[b.id] = !allOn; this.invalidate(); } }, `Z${e} ${allOn ? 'aus' : 'an'}`));
       }
       this.el.append(h('div', { class: 'card' }, h('h3', null, 'Gebäude-Autokäufer'),
         h('div', { class: 'row small' }, toggle(s.auto.smart, (v) => { this.s.auto.smart = v; }), h('span', null, 'Intelligenter Modus: Engpässe zuerst beheben, Umwandler bei Mangel pausieren, Speicher erst bei 80 % Füllstand.')),

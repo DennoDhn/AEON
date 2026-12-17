@@ -839,6 +839,47 @@ await test('Neuladen direkt nach einer Aktion (ohne Speichern) verliert nichts',
   await c7.close();
 });
 
+await test('Kampagne (Telefon): Mission „Erste Automatisierung“ ohne Forschung führt zur Forschung, danach zum Autokäufer', async () => {
+  const c8 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p8 = await c8.newPage();
+  p8.on('pageerror', (e) => errors.push(e.message));
+  await p8.goto(BASE);
+  await p8.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await p8.evaluate(() => window.aeon.loadProfile('bot10m'));
+  await p8.waitForTimeout(1200);
+  // the 0.5 playtest situation: chapters 1–3 done, research "Erste Automatisierung" missing, no autobuyer
+  await p8.evaluate(() => {
+    document.querySelectorAll('.modal-back,.seq').forEach((m) => m.remove()); document.body.classList.remove('in-seq');
+    const s = window.aeon.game.state;
+    s.relics.fresh = [];
+    delete s.techs.t_autobuild; s.auto.autobuy = {}; s.era = 2; s.stats.maxEra = 2; s.auto.master = false; s.auto.queue = [];
+    s.campaign.done = {}; for (const c of [1, 2, 3]) for (const l of ['a', 'b', 'c']) s.campaign.done[`c${c}${l}`] = -1;
+    s.campaign.seenCh = 4; s.res.data = s.res.data.add(1e12); s.res.energy = s.res.energy.add(1e15);
+    window.aeon.game.refreshRates?.(); window.aeon.app.close();
+  });
+  await p8.waitForTimeout(1500);
+  const g = await p8.evaluate(() => document.querySelector('.guide')?.innerText.replace(/\s+/g, ' '));
+  assert(/Erste Automatisierung/.test(g ?? ''), `aktuelle Mission: ${g}`);
+  await p8.locator('.guide .g-main').first().tap();
+  await p8.waitForTimeout(1200);
+  const hl1 = await p8.evaluate(() => { const e = document.querySelector('.mhl'); return e ? (e.closest('[data-tech]')?.getAttribute('data-tech') ?? e.getAttribute('data-tech') ?? e.className) : null; });
+  assert(hl1 === 't_autobuild', `hervorgehoben (ohne Forschung): ${hl1}`);
+  await p8.locator('.mhl').first().tap();
+  await p8.waitForTimeout(500);
+  assert(await p8.evaluate(() => !!window.aeon.game.state.techs.t_autobuild), 'Forschung nicht abgeschlossen');
+  await p8.evaluate(() => window.aeon.app.close());
+  await p8.waitForTimeout(1200);
+  await p8.locator('.guide .g-main').first().tap();
+  await p8.waitForTimeout(1200);
+  const hl2 = await p8.evaluate(() => document.querySelector('.mhl')?.getAttribute('data-autobuy-era'));
+  assert(hl2 === '1', `hervorgehoben (mit Forschung): ${hl2}`);
+  await p8.locator('.mhl').first().tap();
+  await p8.waitForTimeout(1500);
+  const done = await p8.evaluate(() => window.aeon.game.state.campaign.done.c4a !== undefined);
+  assert(done, 'Mission nicht erfüllt');
+  await c8.close();
+});
+
 await test('Ansicht (Telefon): Einsteiger blendet Expertenbereiche aus, Experte zeigt sie, Produktionsketten öffnen', async () => {
   const ctx5 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const p5 = await ctx5.newPage();

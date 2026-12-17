@@ -15,13 +15,18 @@ import { SITES } from '../content/atlas';
 import type { Effect } from '../content/effects';
 import { ERAS } from '../content/eras';
 import { RES_BY_ID } from '../content/resources';
+import { TECH_BY_ID } from '../content/techs';
 import { computeRates, mainResource, totalBuildings } from './economy';
 import { markDirty } from './modifiers';
 import type { GameState } from './state';
 import { isOpen } from './world';
 
 /** where a mission is done: a panel (+ element to highlight), a place, the era badge, the pulse button */
-export interface Target { panel?: string; sel?: string; place?: string; era?: boolean; pulse?: boolean; nav?: boolean }
+/**
+ * Where a mission is done. `tech`: the control in `panel` only exists after this
+ * research – until then the mission leads to the next researchable step of its chain.
+ */
+export interface Target { panel?: string; sel?: string; place?: string; era?: boolean; pulse?: boolean; nav?: boolean; tech?: string }
 
 export type Reward =
   | { k: 'res'; res: string | 'main'; sec: number; min: number }
@@ -69,7 +74,8 @@ const autobuys = (n: number) => (s: GameState): Progress => ({ have: Object.valu
 const exps = (n: number) => (s: GameState): Progress => ({ have: s.exp.done, need: n });
 const stages = (n: number) => (s: GameState): Progress => ({ have: s.stats.projectStages, need: n });
 const challenges = (n: number) => (s: GameState): Progress => ({ have: Object.values(s.challenge.completed).reduce((a, v) => a + (v > 0 ? 1 : 0), 0), need: n });
-const artifacts = (n: number) => (s: GameState): Progress => ({ have: s.artifacts.length, need: n });
+/** artefacts of both generations: expedition finds (0.4) and the collection (0.5) */
+const artifacts = (n: number) => (s: GameState): Progress => ({ have: s.artifacts.length + Object.keys(s.relics.owned).length, need: n });
 const achievements = (n: number) => (s: GameState): Progress => ({ have: Object.keys(s.achievements).length, need: n });
 
 /** a mission tied to an era counts as fulfilled once the player has been past that era (rebirths reset buildings) */
@@ -88,7 +94,17 @@ const R = (sec: number, min = 10, r: string = 'main'): Reward => ({ k: 'res', re
 const B = (v: number, sec: number): Reward => ({ k: 'boost', v: Math.round((1 + (v - 1) * REWARD_SCALE.boost) * 100) / 100, sec });
 const M = (id: string, title: string, text: string, goal: MissionDef['goal'], go: Target | undefined, reward: Reward): MissionDef => ({ id, title, text, goal, go, reward });
 
-const toPanel = (panel: string, sel?: string): Target => ({ panel, sel });
+const toPanel = (panel: string, sel?: string, tech?: string): Target => ({ panel, sel, tech });
+
+/** next unresearched step towards a tech: its first missing prerequisite (depth first), else the tech itself */
+export function nextTechStep(s: GameState, id: string, seen = new Set<string>()): string | null {
+  if (s.techs[id] || seen.has(id)) return null;
+  seen.add(id);
+  const t = TECH_BY_ID[id];
+  if (!t) return null;
+  for (const r of t.req) { const n = nextTechStep(s, r, seen); if (n) return n; }
+  return id;
+}
 const buildT = (bid: string): Target => ({ panel: 'build', sel: `[data-bid="${bid}"]` });
 
 // ---------------------------------------------------------------- chapters
@@ -118,7 +134,7 @@ export const CHAPTERS: ChapterDef[] = [
     side: [M('c3s', 'Wissbegierig', '8 Technologien erforscht.', techs(8), toPanel('research'), R(120, 100))] },
   { n: 4, id: 'c4', title: 'Netze und Ordnung', sub: 'Industrial Awakening', story: 'Ein Standort reicht nicht mehr. Erkunde das Tal und lass Maschinen für dich bauen.',
     missions: [
-      M('c4a', 'Erste Automatisierung', 'Erforsche „Erste Automatisierung“ und schalte einen Autokäufer ein.', past(2, autobuys(1)), toPanel('automation'), B(2, 120)),
+      M('c4a', 'Erste Automatisierung', 'Erforsche „Erste Automatisierung“ und schalte einen Autokäufer ein.', past(2, autobuys(1)), toPanel('automation', '[data-autobuy-era]', 't_autobuild'), B(2, 120)),
       M('c4b', 'Ein neuer Standort', 'Öffne den Navigator, wähle einen Standort im Tal, erkunde ihn und erschließe ihn.', past(2, openSites(2)), { nav: true }, R(120, 200)),
       M('c4c', 'Industrie im Takt', '60 Anlagen des Industriezeitalters.', past(2, anyBld(60, 2)), toPanel('build'), R(120, 200)),
     ],
@@ -129,7 +145,7 @@ export const CHAPTERS: ChapterDef[] = [
       M('c5b', 'Rechenzentren', 'Serverfarmen liefern Rechenleistung.', past(3, bld('server_farm', 10)), buildT('server_farm'), R(120, 300)),
       M('c5c', 'Komplexsteuerung', 'Öffne „Ort verwalten“ an einem Standort und aktiviere die Komplexsteuerung.', past(3, govs(1)), { nav: true }, B(2, 180)),
     ],
-    side: [M('c5s', 'Logik', 'Eine Automatisierungsregel anlegen.', rules(1), toPanel('automation'), B(1.5, 180))] },
+    side: [M('c5s', 'Logik', 'Eine Automatisierungsregel anlegen.', rules(1), toPanel('automation', undefined, 't_logic'), B(1.5, 180))] },
   { n: 6, id: 'c6', title: 'Wiedergeburt', sub: 'Rebirth', story: 'Alles, was du gebaut hast, hinterlässt ein Echo. Wer neu beginnt, beginnt stärker.',
     missions: [
       M('c6a', 'Erstes Rebirth', 'Öffne „Prestige“ und leite die Wiedergeburt ein. Echos verstärken jeden künftigen Durchlauf dauerhaft.', layer('rebirth'), { panel: 'prestige', sel: '[data-layer="rebirth"]' }, B(2, 300)),
@@ -143,7 +159,7 @@ export const CHAPTERS: ChapterDef[] = [
       M('c7b', 'Fusion', 'Fusionsreaktoren tragen das planetare Zeitalter.', past(4, bld('fusion_reactor', 10)), buildT('fusion_reactor'), R(180, 1e3)),
       M('c7c', 'Weit verzweigt', '8 erschlossene Standorte.', past(4, openSites(8)), { nav: true }, R(300, 1e3)),
     ],
-    side: [M('c7s', 'Großprojekt', 'Eine Megaprojekt-Stufe abschließen.', stages(1), toPanel('expansion'), B(2, 300))] },
+    side: [M('c7s', 'Großprojekt', 'Eine Megaprojekt-Stufe abschließen.', stages(1), toPanel('expansion', undefined, 't_megaprojects'), B(2, 300))] },
   { n: 8, id: 'c8', title: 'Jenseits des Himmels', sub: 'Orbital Dominion', story: 'Werften im Orbit, Aufzüge in den Himmel. Die Schwerkraft verliert ihren Griff.',
     missions: [
       M('c8a', 'Evolution: Zeitalter 5', 'Erfülle die planetaren Ziele.', eraGoal(5), { era: true }, R(180, 1e4)),
@@ -151,30 +167,30 @@ export const CHAPTERS: ChapterDef[] = [
       M('c8c', 'Mondkolonie', 'Der erste Schritt fort von der Heimatwelt.', past(5, bld('lunar_colony', 3)), buildT('lunar_colony'), R(300, 1e4)),
     ],
     side: [
-      M('c8s', 'Erste Expedition', 'Eine Expedition abschließen.', exps(1), toPanel('expansion'), R(300, 1e4)),
+      M('c8s', 'Erste Expedition', 'Eine Expedition abschließen.', exps(1), toPanel('expansion', undefined, 't_expeditions'), R(300, 1e4)),
       M('c8f', 'Grenzsicherung', 'Optional: Sichere unter „Mehr → Frontier“ den ersten Sektor mit eigenen Schiffen.', (s) => ({ have: s.frontier.cleared, need: 1 }), toPanel('frontier'), B(1.5, 300)),
     ] },
   { n: 9, id: 'c9', title: 'Aufstieg', sub: 'Ascension', story: 'Echos genügen nicht mehr. Der Aufstieg bündelt ganze Zivilisationszyklen zu Funken.',
     missions: [
       M('c9a', 'Erster Aufstieg', 'Vollziehe in „Prestige“ den Aufstieg.', layer('ascension'), { panel: 'prestige', sel: '[data-layer="ascension"]' }, B(2, 600)),
       M('c9b', 'Forschungsdrang', '60 Technologien erforscht.', techs(60), toPanel('research'), R(300, 1e5)),
-      M('c9c', 'Netz der Regeln', 'Drei Automatisierungsregeln.', rules(3), toPanel('automation'), B(2, 300)),
+      M('c9c', 'Netz der Regeln', 'Drei Automatisierungsregeln.', rules(3), toPanel('automation', undefined, 't_logic'), B(2, 300)),
     ],
     side: [M('c9s', 'Herausforderer', 'Eine Herausforderung abschließen.', challenges(1), toPanel('challenges'), B(2, 600))] },
   { n: 10, id: 'c10', title: 'Zu fremden Sonnen', sub: 'Interstellar Expansion', story: 'Flotten tragen deine Zivilisation zu fremden Sternen. Jede Kolonie ist ein neuer Anfang.',
     missions: [
       M('c10a', 'Evolution: Zeitalter 6', 'Erfülle die orbitalen Ziele.', eraGoal(6), { era: true }, R(300, 1e6)),
       M('c10b', 'Warpgießerei', 'Antrieb für den Sprung zwischen den Sternen.', past(6, bld('warp_foundry', 10)), buildT('warp_foundry'), R(300, 1e6)),
-      M('c10c', 'Kolonien', 'Fünf abgeschlossene Expeditionen.', exps(5), toPanel('expansion'), R(600, 1e6)),
+      M('c10c', 'Kolonien', 'Fünf abgeschlossene Expeditionen.', exps(5), toPanel('expansion', undefined, 't_expeditions'), R(600, 1e6)),
     ],
     side: [M('c10s', 'Sternkarte', '15 erschlossene Standorte.', openSites(15), { nav: true }, R(600, 1e6))] },
   { n: 11, id: 'c11', title: 'Sterne als Kraftwerke', sub: 'Galactic Empire', story: 'Dyson-Schwärme umhüllen Sterne. Die Galaxis wird ein einziges Produktionsnetz.',
     missions: [
       M('c11a', 'Evolution: Zeitalter 7', 'Erfülle die interstellaren Ziele.', eraGoal(7), { era: true }, R(300, 1e8)),
       M('c11b', 'Dyson-Schwarm', 'Umhülle einen Stern mit Schwarmsegmenten.', past(7, bld('dyson_segment', 25)), buildT('dyson_segment'), R(600, 1e8)),
-      M('c11c', 'Megaprojekte', 'Fünf Megaprojekt-Stufen abgeschlossen.', stages(5), toPanel('expansion'), B(2.5, 600)),
+      M('c11c', 'Megaprojekte', 'Fünf Megaprojekt-Stufen abgeschlossen.', stages(5), toPanel('expansion', undefined, 't_megaprojects'), B(2.5, 600)),
     ],
-    side: [M('c11s', 'Artefakt', 'Ein Artefakt finden.', artifacts(1), toPanel('expansion'), B(2, 600))] },
+    side: [M('c11s', 'Artefakt', 'Ein Artefakt finden.', artifacts(1), toPanel('relics'), B(2, 600))] },
   { n: 12, id: 'c12', title: 'Die Herrschaft über das Unbestimmte', sub: 'Quantum Supremacy · Gravity & Time', story: 'Wahrscheinlichkeit wird verhandelbar, Zeit wird gekrümmt.',
     missions: [
       M('c12a', 'Evolution: Zeitalter 8', 'Erfülle die galaktischen Ziele.', eraGoal(8), { era: true }, R(300, 1e10)),
@@ -188,7 +204,7 @@ export const CHAPTERS: ChapterDef[] = [
       M('c13b', 'Dimensionsportal', 'Öffne Portale zu anderen Ebenen.', past(10, bld('rift_gate', 10)), buildT('rift_gate'), R(600, 1e14)),
       M('c13c', 'Realität neu schreiben', 'Führe einen Reality Reset durch.', layer('reality'), { panel: 'prestige', sel: '[data-layer="reality"]' }, B(2.5, 900)),
     ],
-    side: [M('c13s', 'Sammlung', '5 Artefakte.', artifacts(5), toPanel('expansion'), B(2, 900))] },
+    side: [M('c13s', 'Sammlung', '5 Artefakte.', artifacts(5), toPanel('relics'), B(2, 900))] },
   { n: 14, id: 'c14', title: 'Universen als Werkstücke', sub: 'Multiverse Engineering', story: 'Du säst Universen und stimmst ihre Konstanten.',
     missions: [
       M('c14a', 'Evolution: Zeitalter 11', 'Erfülle die dimensionalen Ziele.', eraGoal(11), { era: true }, R(600, 1e16)),

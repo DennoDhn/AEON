@@ -55,7 +55,7 @@ import { ARTIFACT_BY_ID } from '../engine/artifacts';
 
 const relicName = (id: string): string => relicDef(id)?.name ?? ARTIFACT_BY_ID[id]?.name ?? id;
 import { BattleOverlay } from './battle';
-import { currentChapter, currentMission, evaluateCampaign, progressOf, type ChapterDef, type MissionDef } from '../engine/campaign';
+import { currentChapter, currentMission, evaluateCampaign, nextTechStep, progressOf, type ChapterDef, type MissionDef } from '../engine/campaign';
 import { WorldUI } from './worldui';
 import { Navigator, type SheetMode } from './navigator';
 import { freshUnlocks, markSeen, visit } from '../engine/nav';
@@ -699,6 +699,12 @@ export class App {
     if (t.era) { this.close(); this.highlight(this.eraBadge); this.showEraInfo(); return; }
     if (t.nav) { this.toggleWorldSheet(true, 'nav'); this.highlight(this.dockEl.querySelector('.d-world')); return; }
     if (t.place) { this.go(t.place); return; }
+    // the control needs a research first: lead to the next researchable step instead of a locked panel
+    if (t.tech && !this.game.state.techs[t.tech]) {
+      const step = nextTechStep(this.game.state, t.tech) ?? t.tech;
+      this.goMission({ ...m, go: { panel: 'research', sel: `[data-tech="${step}"]` } });
+      return;
+    }
     if (t.panel) {
       const p = this.panels.find((x) => x.id === t.panel);
       if (!p || !p.visible()) { this.toast(`${m.title}: ${m.text}`, 'info'); return; }
@@ -707,7 +713,7 @@ export class App {
       // after the panel has (re)built
       requestAnimationFrame(() => requestAnimationFrame(() => {
         const el = this.drawerBody.querySelector<HTMLElement>(t.sel!);
-        if (el) { el.scrollIntoView({ block: 'center', behavior: prefs.reducedMotion ? 'auto' : 'smooth' }); this.highlight(el.querySelector('.bbtn, .btn') ?? el); }
+        if (el) { el.scrollIntoView({ block: 'center', behavior: prefs.reducedMotion ? 'auto' : 'smooth' }); this.highlight(el.querySelector('.bbtn, .btn.primary, .btn.gold') ?? el.querySelector('.btn') ?? el); }
         else this.toast(m.text, 'info');
       }));
     }

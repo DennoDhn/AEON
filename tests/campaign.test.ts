@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BLD_BY_ID } from '../src/content/buildings';
+import { TECH_BY_ID } from '../src/content/techs';
 import { BOTS, runBot } from '../src/balance/bot';
-import { BOOST_ID, CHAPTERS, MISSION_BY_ID, REPEATS, claimRepeat, currentChapter, currentMission, evaluateCampaign, progressOf, skipChapter } from '../src/engine/campaign';
+import { BOOST_ID, CHAPTERS, MISSION_BY_ID, REPEATS, claimRepeat, currentChapter, currentMission, evaluateCampaign, nextTechStep, progressOf, skipChapter } from '../src/engine/campaign';
 import { createState } from '../src/engine/state';
 import { buildProfile } from '../src/dev/tools';
 import { deserialize } from '../src/save/serialize';
@@ -74,5 +75,27 @@ describe('campaign progress', () => {
     s.stats.clicks = r.base * 2;
     expect(claimRepeat(s, 'r_pulse')).toBe(true);
     expect(s.campaign.reps.r_pulse).toBe(2);
+  });
+});
+
+describe('missions that need a research first', () => {
+  it('lead to the next researchable step of the chain, then to the control itself', () => {
+    const s = createState(3, 0);
+    const req = TECH_BY_ID.t_autobuild!.req;
+    expect(req.length).toBeGreaterThan(0);
+    // without its prerequisite the chain starts at the first missing requirement
+    expect(nextTechStep(s, 't_autobuild')).not.toBe('t_autobuild');
+    for (const r of req) s.techs[r] = true;
+    expect(nextTechStep(s, 't_autobuild')).toBe('t_autobuild');
+    s.techs.t_autobuild = true;
+    expect(nextTechStep(s, 't_autobuild')).toBeNull();
+  });
+  it('every mission that points at a gated panel names its research', () => {
+    const m = MISSION_BY_ID.c4a!;
+    expect(m.go?.tech).toBe('t_autobuild');
+    for (const id of ['c5s', 'c9c']) expect(MISSION_BY_ID[id]!.go?.tech).toBe('t_logic');
+    for (const id of ['c7s', 'c11c']) expect(MISSION_BY_ID[id]!.go?.tech).toBe('t_megaprojects');
+    for (const id of ['c8s', 'c10c']) expect(MISSION_BY_ID[id]!.go?.tech).toBe('t_expeditions');
+    for (const id of ['c11s', 'c13s']) expect(MISSION_BY_ID[id]!.go?.panel).toBe('relics');
   });
 });
