@@ -9,6 +9,7 @@ import { disposeObject, materialSet, type Palette, type SharedUniforms } from '.
 import { ModelField } from '../field';
 import { Landmark, type LandmarkState } from '../landmark';
 import { Streams } from '../fx';
+import { Traffic, type Route } from '../traffic';
 import type { Level } from '../../content/atlas';
 
 export interface Snap {
@@ -34,6 +35,8 @@ export interface Snap {
   landmarks?: LandmarkState[];
   /** operating state per building type at this site (instance colour, see field opColor) */
   ops?: Record<string, [number, number, number]>;
+  /** modernisation level per building group at this site */
+  levels?: Record<string, number>;
 }
 
 export interface AtlasChild {
@@ -96,6 +99,8 @@ export abstract class EraScene {
   protected ctx!: Ctx;
   private env: THREE.Texture | null = null;
   shownSlots = 0;
+  /** arrival framing: look outward from the centre (bright star / black hole stays behind the camera) */
+  protected frameOutward = false;
 
   abstract readonly era: number;
   abstract readonly title: string;
@@ -109,7 +114,13 @@ export abstract class EraScene {
   abstract apply(s: Snap, first: boolean): void;
   update(_dt: number, _t: number, cam: THREE.Camera): void {
     for (const f of this.fields) f.update(_dt, cam);
+    this.vehicles?.update(_dt, this.ctx.u.uActivity.value);
   }
+
+  /** transport vehicles carrying the site's real resource flows (null until there is a flow) */
+  vehicles: Traffic | null = null;
+  /** vehicle size relative to the scene's building scale */
+  protected trafficSize = 1;
   pulse(): void { /* optional */ }
 
   /** points of interest for interactive labels (building groups / child places) */
@@ -137,6 +148,18 @@ export abstract class EraScene {
       for (let i = 0; i < Math.max(1, Math.round(f.w)); i++) list.push([a, b]);
       byColor.set(f.color, list);
     });
+    // vehicles: one route per building-to-building (or -hub) flow; edge flows (imports) stay particles only
+    const routes: Route[] = [];
+    flows.forEach((f, k) => {
+      if (f.from === 'in' || f.to === 'out' || f.from === f.to) return;
+      const a = pos(f.from, k), b = pos(f.to, k);
+      if (a && b && a.distanceTo(b) >= 4) routes.push({ a, b, w: f.w, color: f.color });
+    });
+    if (routes.length && !this.vehicles && this.mats.length) {
+      this.vehicles = new Traffic(this.mats, this.era, this.ctx.detail, this.trafficSize);
+      this.scene.add(this.vehicles.group);
+    }
+    this.vehicles?.setRoutes(routes, Math.min(1, 0.5 + this.ctx.particles * 0.5));
     for (const [c, st] of this.flowFx) if (!byColor.has(c)) { st.setPaths([]); }
     for (const [c, paths] of byColor) {
       let st = this.flowFx.get(c);
@@ -175,6 +198,38 @@ export abstract class EraScene {
     for (const l of this.landmarks.values()) out.push({ id: l.id, p: l.group.position.clone().setY(l.group.position.y + l.height * 0.45), h: l.height });
     for (const f of this.fields) out.push(...f.allPositions(200).map((x) => ({ ...x, p: x.p.clone().applyMatrix4(f.group.matrixWorld) })));
     return out;
+  }
+
+  /**
+   * Camera pose that shows the player's largest building district at a readable
+   * size (Phase V: on arrival the facilities are in view, not an empty overview).
+   * Null when nothing is built here yet.
+   */
+  fieldFrame(aspect = 1): CamPose | null {
+    this.scene.updateMatrixWorld(true);
+    let best: { id: string; shown: number; f: ModelField } | null = null;
+    for (const f of this.fields) for (const g of f.groups()) if (!best || g.shown > best.shown) best = { id: g.id, shown: g.shown, f };
+    if (!best) return null;
+    const all = best.f.allPositions(400).filter((x) => x.id === best!.id).map((x) => ({ p: x.p.clone().applyMatrix4(best!.f.group.matrixWorld), h: x.h }));
+    if (!all.length) return null;
+    // a local cluster around the first instance (a ring of districts would otherwise centre on the void)
+    const a0 = all[0]!.p;
+    const pts = [...all].sort((x, y) => x.p.distanceToSquared(a0) - y.p.distanceToSquared(a0)).slice(0, 14);
+    const c = new THREE.Vector3();
+    let hMax = 0;
+    for (const x of pts) { c.add(x.p); hMax = Math.max(hMax, x.h); }
+    c.divideScalar(pts.length);
+    let r = 0;
+    for (const x of pts) r = Math.max(r, x.p.distanceTo(c));
+    const base = this.presets[0];
+    const portrait = aspect < 1 ? 1 / Math.sqrt(Math.max(0.35, aspect)) : 1;
+    const dist = Math.min(base?.dist ?? 120, Math.max(this.limits.minDist * 1.15, (r * 1.7 + hMax * 3.2 + 6) * portrait));
+    // camera outside the district looking towards the centre (landmark in the background), or the reverse
+    const far = Math.hypot(c.x, c.z) > 5;
+    const yaw = !far ? (base?.yaw ?? 0.8) + 0.35 : this.frameOutward ? Math.atan2(-c.z, -c.x) + 0.25 : Math.atan2(c.z, c.x) + 0.45;
+    // looking outward the camera stands between centre and district: never at or behind the centre
+    const d2 = far && this.frameOutward ? Math.max(this.limits.minDist, Math.min(dist, Math.hypot(c.x, c.z) * 0.55)) : dist;
+    return { name: 'Anlagen', target: [c.x, c.y + hMax * 0.35, c.z], dist: d2, yaw, pitch: Math.max(0.3, Math.min(0.62, this.limits.maxPitch)) };
   }
 
   protected materials(p: Palette): THREE.Material[] {
@@ -234,6 +289,8 @@ export abstract class EraScene {
   }
 
   dispose(): void {
+    this.vehicles?.dispose();
+    this.vehicles = null;
     for (const f of this.fields) f.dispose();
     for (const l of this.landmarks.values()) l.dispose();
     this.scene.traverse((o) => {

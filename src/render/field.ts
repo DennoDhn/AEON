@@ -48,10 +48,30 @@ export function boostFor(n: number): number {
   return 1 + Math.min(0.9, 0.09 * Math.max(0, Math.log10(Math.max(1, n)) - 1.3));
 }
 
+/** seconds a new structure takes to rise out of its scaffold */
+export const BUILD_TIME = 3.2;
+
+/** a per-mesh view of a cached model geometry with its own per-instance attribute (level, construction) */
+function instancedView(src: THREE.BufferGeometry, n: number): { g: THREE.BufferGeometry; inst: THREE.InstancedBufferAttribute } {
+  const g = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(src.attributes)) g.setAttribute(k, a);
+  for (const gr of src.groups) g.addGroup(gr.start, gr.count, gr.materialIndex);
+  g.boundingBox = src.boundingBox;
+  g.boundingSphere = src.boundingSphere;
+  const inst = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2);
+  inst.setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('aInst', inst);
+  return { g, inst };
+}
+
 interface Entry {
   t: FieldType;
   hi: THREE.InstancedMesh;
   lo: THREE.InstancedMesh | null;
+  hiInst: THREE.InstancedBufferAttribute;
+  loInst: THREE.InstancedBufferAttribute | null;
+  /** modernisation level of this building group (visible upgrade parts) */
+  level: number;
   shown: number;
   boost: number;
   born: Float32Array;
@@ -91,7 +111,8 @@ export class ModelField {
 
   add(t: FieldType): void {
     const n = Math.min(this.cap, t.slots.length);
-    const hi = new THREE.InstancedMesh(modelGeometry(t.kind, this.detail), this.mats, n);
+    const hv = instancedView(modelGeometry(t.kind, this.detail), n);
+    const hi = new THREE.InstancedMesh(hv.g, this.mats, n);
     hi.count = 0;
     hi.frustumCulled = false;
     hi.castShadow = this.shadows;
@@ -99,14 +120,16 @@ export class ModelField {
     for (let i = 0; i < n; i++) hi.setColorAt(i, WHITE); // colour attribute from the start: no recompile later
     this.group.add(hi);
     let lo: THREE.InstancedMesh | null = null;
+    let lv: ReturnType<typeof instancedView> | null = null;
     if (this.detail >= 0.66 && this.lodDist > 0) {
-      lo = new THREE.InstancedMesh(modelGeometry(t.kind, 0.3), this.mats, n);
+      lv = instancedView(modelGeometry(t.kind, 0.3), n);
+      lo = new THREE.InstancedMesh(lv.g, this.mats, n);
       lo.count = 0;
       lo.frustumCulled = false;
       for (let i = 0; i < n; i++) lo.setColorAt(i, WHITE);
       this.group.add(lo);
     }
-    this.entries.push({ t, hi, lo, shown: 0, boost: 1, born: new Float32Array(n).fill(-99), dirty: true, farMask: new Uint8Array(n), op: '1,1,1' });
+    this.entries.push({ t, hi, lo, hiInst: hv.inst, loInst: lv?.inst ?? null, level: 0, shown: 0, boost: 1, born: new Float32Array(n).fill(-99), dirty: true, farMask: new Uint8Array(n), op: '1,1,1' });
   }
 
   setCounts(counts: Record<string, number>, instant = false): void {
@@ -120,6 +143,14 @@ export class ModelField {
         e.boost = boost;
         e.dirty = true;
       }
+    }
+  }
+
+  /** modernisation level per building type: upgrade parts of the models appear from their stage on */
+  setLevels(levels: Record<string, number>): void {
+    for (const e of this.entries) {
+      const l = levels[e.t.id] ?? 0;
+      if (l !== e.level) { e.level = l; e.dirty = true; }
     }
   }
 
@@ -193,29 +224,37 @@ export class ModelField {
           if (far !== e.farMask[i]) { e.farMask[i] = far; e.dirty = true; }
         }
       }
-      for (let i = 0; i < e.shown; i++) if (this.time - e.born[i]! < 1.4) { animating = true; break; }
+      for (let i = 0; i < e.shown; i++) if (this.time - e.born[i]! < BUILD_TIME) { animating = true; break; }
       if (!e.dirty && !animating) continue;
       e.dirty = false;
       let nh = 0, nl = 0;
       for (let i = 0; i < e.shown; i++) {
         const s = e.t.slots[i]!;
         const age = this.time - e.born[i]!;
-        const g = age >= 1.4 ? 1 : age <= 0 ? 0.0001 : easeOutBack(age / 1.4);
+        // a short pop of the foundation, then the structure rises inside its scaffold
+        const g = age >= 0.5 ? 1 : age <= 0 ? 0.0001 : easeOutBack(age / 0.5);
+        const rem = age >= BUILD_TIME ? 0 : age <= 0 ? 1 : 1 - age / BUILD_TIME;
         const sc = s.s * e.t.scale * e.boost * g;
         if (s.q) Q.copy(s.q); else { E.set(s.tilt ?? 0, s.rot, 0); Q.setFromEuler(E); }
         P.set(s.x, s.y - (s.q ? 0 : (1 - Math.min(1, g)) * 0.6), s.z);
         S.set(sc, sc, sc);
         M.compose(P, Q, S);
-        if (e.lo && e.farMask[i]) e.lo.setMatrixAt(nl++, M); else e.hi.setMatrixAt(nh++, M);
+        if (e.lo && e.farMask[i]) { e.loInst!.setXY(nl, e.level, rem); e.lo.setMatrixAt(nl++, M); } else { e.hiInst.setXY(nh, e.level, rem); e.hi.setMatrixAt(nh++, M); }
       }
       e.hi.count = nh;
       e.hi.instanceMatrix.needsUpdate = true;
-      if (e.lo) { e.lo.count = nl; e.lo.instanceMatrix.needsUpdate = true; }
+      e.hiInst.needsUpdate = true;
+      if (e.lo) { e.lo.count = nl; e.lo.instanceMatrix.needsUpdate = true; e.loInst!.needsUpdate = true; }
     }
   }
 
   dispose(): void {
-    for (const e of this.entries) { e.hi.dispose(); e.lo?.dispose(); }
+    // the views only own their per-instance attribute; the shared model geometry stays cached
+    const release = (g: THREE.BufferGeometry) => {
+      for (const k of Object.keys(g.attributes)) if (k !== 'aInst') g.deleteAttribute(k);
+      g.dispose(); // frees only aInst and the view's vertex-array state
+    };
+    for (const e of this.entries) { e.hi.dispose(); e.lo?.dispose(); release(e.hi.geometry); if (e.lo) release(e.lo.geometry); }
     this.entries = [];
   }
 }

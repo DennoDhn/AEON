@@ -16,9 +16,10 @@ const profile = process.argv[7] ?? 'allEras';
 const wait = Number(process.env.SHOT_WAIT ?? 4500);
 const VIEW = { phone: { width: 390, height: 844, dpr: 2, touch: true }, tablet: { width: 1024, height: 768, dpr: 2, touch: true }, desktop: { width: 1600, height: 900, dpr: 1, touch: false }, land: { width: 844, height: 390, dpr: 2, touch: true } };
 mkdirSync(out, { recursive: true });
-const PORT = 4181;
-const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', detached: true });
-await new Promise((r) => setTimeout(r, 2500));
+// SHOT_PORT: use an already running server (e.g. a second dist copy) instead of starting vite preview.
+const PORT = Number(process.env.SHOT_PORT ?? 4181);
+const server = process.env.SHOT_PORT ? null : spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', detached: true });
+if (server) await new Promise((r) => setTimeout(r, 2500));
 const { chromium } = await loadPlaywright();
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const problems = [];
@@ -49,6 +50,6 @@ try {
   }
 } finally {
   await browser.close();
-  try { process.kill(-server.pid, 'SIGTERM'); } catch { server.kill(); }
+  if (server) { try { process.kill(-server.pid, 'SIGTERM'); } catch { server.kill(); } }
 }
 console.log(problems.length ? problems.join('\n') : 'ok');

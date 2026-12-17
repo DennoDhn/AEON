@@ -373,7 +373,7 @@ export function tickWorld(s: GameState, dt: number): void {
   if (sc.left <= 0) {
     s.world.known[sc.id] = 1;
     s.world.scan = null;
-    pushLog(s, 'expedition', `Erkundung abgeschlossen: ${node(sc.id).name}`);
+    pushLog(s, 'expedition', `Erkundung abgeschlossen: ${node(sc.id).name} – jetzt erschließbar`);
   }
 }
 

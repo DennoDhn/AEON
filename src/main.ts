@@ -25,6 +25,8 @@ async function main(): Promise<void> {
       game.replaceState(deserialize(buildProfile(id as never, 4242)), `Testprofil ${id}`);
     },
     devTools: () => import('./dev/tools'),
+    /** dev: model viewer module (turntable of one model on its own canvas; never touches the save) */
+    modelPreview: () => import('./render/preview'),
     exportSave: async () => (await import('./save/serialize')).exportSave(game.state),
     importSave: async (text: string) => game.replaceState((await import('./save/serialize')).importSave(text), 'Importiert'),
   };

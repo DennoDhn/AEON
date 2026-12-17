@@ -55,7 +55,11 @@ export class ModelPreview {
     loop();
   }
 
-  show(kind: string, era: number, detail = 1): void {
+  /**
+   * @param level modernisation level (upgrade parts appear from their stage on)
+   * @param build construction still to go (1 = just started, 0 = finished: scaffold hidden)
+   */
+  show(kind: string, era: number, detail = 1, level = 0, build = 0): void {
     if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); }
     for (const m of this.mats) m.dispose();
     const p = ERAS[Math.max(0, Math.min(11, era - 1))]!.palette;
@@ -70,7 +74,12 @@ export class ModelPreview {
     this.grid.position.y = geo.boundingBox!.min.y;
     this.camera.near = this.size * 0.02; this.camera.far = this.size * 40; this.camera.updateProjectionMatrix();
     this.tris = (geo.index ? geo.index.count : geo.attributes.position!.count) / 3;
-    this.mesh = new THREE.Mesh(geo, this.mats);
+    // one instance with the same per-instance attribute the world uses (level, construction)
+    geo.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array([level, build]), 2));
+    const im = new THREE.InstancedMesh(geo, this.mats, 1);
+    im.setMatrixAt(0, new THREE.Matrix4());
+    im.setColorAt(0, new THREE.Color(1, 1, 1));
+    this.mesh = im;
     this.scene.add(this.mesh);
   }
 

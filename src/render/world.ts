@@ -431,6 +431,7 @@ export class World implements WorldView {
           ops[bid] = st.off[bid] || s.paused?.[bid] ? opColor('off') : eff < 0.95 ? opColor('short', eff) : st.mode[bid] === 1 ? opColor('over') : st.mode[bid] === -1 ? opColor('eco') : opColor('ok');
         }
         snap.ops = ops;
+        snap.levels = { ...st.lv };
       }
       // legendary objects: a megaproject of this scene's era stands at that era's main site
       const se = this.sceneEra(this.node);
@@ -472,12 +473,18 @@ export class World implements WorldView {
     this.snap = this.takeSnap();
     sc.apply(this.snap, true);
     if (this.snap.ops) for (const f of sc.fields) f.setOps(this.snap.ops);
+    if (this.snap.levels) for (const f of sc.fields) f.setLevels(this.snap.levels);
     if (this.snap.landmarks) sc.setLandmarks(this.snap.landmarks);
     if (this.snap.flows) sc.setFlows(this.snap.flows);
     sc.setPixelRatio(this.renderer.getPixelRatio());
     if (this.renderPass) this.renderPass.scene = sc.scene;
     if (this.bloomPass) { this.bloomPass.radius = sc.bloom.radius; this.bloomPass.threshold = sc.bloom.threshold; }
     this.renderer.toneMappingExposure = sc.exposure;
+    // arrival frames the largest building district (when something is built here)
+    if (node.level === 'site' && !sc.presets.some((x) => x.name === 'Anlagen')) {
+      const fr = sc.fieldFrame(this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight));
+      if (fr) sc.presets = [fr, ...sc.presets];
+    }
     this.rig.presets = sc.presets;
     this.rig.forgetCinePose();
     this.rig.limits = sc.limits;
@@ -636,6 +643,7 @@ export class World implements WorldView {
       this.snap = this.takeSnap();
       this.cur?.apply(this.snap, false);
       if (this.cur && this.snap.ops) for (const f of this.cur.fields) f.setOps(this.snap.ops);
+      if (this.cur && this.snap.levels) for (const f of this.cur.fields) f.setLevels(this.snap.levels);
       if (this.cur && this.snap.landmarks) this.cur.setLandmarks(this.snap.landmarks);
       if (this.snap.flows) this.cur?.setFlows(this.snap.flows);
       // follow the civilisation's newest era unless the player navigates

@@ -47,7 +47,11 @@ export class ModelBuilder {
     return Math.max(3, Math.round(n * (this.detail >= 1 ? 1 : this.detail > 0.5 ? 0.66 : 0.45)));
   }
 
-  add(slot: Slot, geom: THREE.BufferGeometry, xf: Xf = {}, anim?: Anim): this {
+  /**
+   * @param stage 0: always; k (1..5): only from modernisation level k on (visible upgrades);
+   *              -1: construction scaffold (only while the instance is being built)
+   */
+  add(slot: Slot, geom: THREE.BufferGeometry, xf: Xf = {}, anim?: Anim, stage = 0): this {
     let g = geom.index ? geom.toNonIndexed() : geom.clone();
     geom.dispose();
     g.deleteAttribute('uv');
@@ -72,11 +76,44 @@ export class ModelBuilder {
     }
     g.setAttribute('aAnim', new THREE.BufferAttribute(a, 4));
     g.setAttribute('aPivot', new THREE.BufferAttribute(pv, 3));
+    g.setAttribute('aStage', new THREE.BufferAttribute(new Float32Array(n).fill(stage), 1));
     this.parts.push({ slot: SLOT[slot], g });
     return this;
   }
 
+  /**
+   * Generic construction scaffold around the model's bounding box: corner
+   * poles, ring braces and a slewing crane jib (only visible while building).
+   */
+  private scaffold(): void {
+    if (!this.parts.length || this.detail < 0.5) return;
+    const box = new THREE.Box3();
+    for (const p of this.parts) { p.g.computeBoundingBox(); box.union(p.g.boundingBox!); }
+    const w = Math.max(0.6, (box.max.x - box.min.x) / 2 + 0.25), d = Math.max(0.6, (box.max.z - box.min.z) / 2 + 0.25);
+    const cx = (box.max.x + box.min.x) / 2, cz = (box.max.z + box.min.z) / 2;
+    const H = Math.max(1, Math.min(8, box.max.y)) + 0.4;
+    for (const [x, z] of [[-w, -d], [w, -d], [w, d], [-w, d]] as const) this.add('metal', G.box(0.06, H, 0.06), { p: [cx + x, H / 2, cz + z] }, undefined, -1);
+    for (let k = 1; k <= 3; k++) {
+      const y = (k / 3.3) * H;
+      this.add('metal', G.box(w * 2, 0.05, 0.05), { p: [cx, y, cz - d] }, undefined, -1);
+      this.add('metal', G.box(w * 2, 0.05, 0.05), { p: [cx, y, cz + d] }, undefined, -1);
+      this.add('metal', G.box(0.05, 0.05, d * 2), { p: [cx - w, y, cz] }, undefined, -1);
+      this.add('metal', G.box(0.05, 0.05, d * 2), { p: [cx + w, y, cz] }, undefined, -1);
+    }
+    // tower crane at one corner: mast, slewing jib with counterweight and a warning light
+    const mx = cx + w + 0.35, mz = cz - d - 0.35, top = H + 1.2;
+    this.add('metal', G.box(0.14, top, 0.14), { p: [mx, top / 2, mz] }, undefined, -1);
+    const jib = { axis: 'y' as const, speed: 0.5, pivot: [mx, top, mz] as [number, number, number] };
+    this.add('accent', G.box(w * 2.4, 0.1, 0.1), { p: [mx - w * 1.2 + 0.4, top, mz] }, jib, -1);
+    this.add('metal', G.box(0.35, 0.25, 0.25), { p: [mx + 0.55, top - 0.05, mz] }, jib, -1);
+    this.add('glow', G.box(0.1, 0.1, 0.1), { p: [mx, top + 0.15, mz] }, undefined, -1);
+  }
+
   build(): THREE.BufferGeometry {
+    // the model's own bounds (footprint, label height) exclude the temporary scaffold
+    const own = new THREE.Box3();
+    for (const p of this.parts) { p.g.computeBoundingBox(); own.union(p.g.boundingBox!); }
+    this.scaffold();
     this.parts.sort((a, b) => a.slot - b.slot);
     const merged = mergeGeometries(this.parts.map((p) => p.g), false);
     if (!merged) throw new Error('model merge failed');
@@ -94,6 +131,7 @@ export class ModelBuilder {
     this.parts = [];
     merged.computeBoundingSphere();
     merged.computeBoundingBox();
+    if (!own.isEmpty()) merged.boundingBox = own;
     return merged;
   }
 }
@@ -223,6 +261,15 @@ float instAct(){
   return 1.0;
 #endif
 }
+attribute float aStage;
+/* per instance (ModelField): x = modernisation level, y = construction still to go (1 → 0).
+   Meshes without the attribute read (0, 0): base level, finished. */
+attribute vec2 aInst;
+float stageHide(){
+  if (aStage < -0.5) return aInst.y > 0.001 ? 0.0 : 1.0;      // scaffold: only during construction
+  if (aStage > 0.5 && aInst.x < aStage - 0.5) return 1.0;      // upgrade part not reached yet
+  return 0.0;
+}
 mat3 animRot(float ph){
   float a = uTime*aAnim.y*uActivity*instAct() + ph;
   float c=cos(a), s=sin(a);
@@ -232,8 +279,11 @@ mat3 animRot(float ph){
   return mat3(c,s,0., -s,c,0., 0.,0.,1.);
 }
 vec3 animPos(vec3 p, float ph){
+  if (stageHide() > 0.5) return vec3(0.0);                     // collapsed: no fragments
   vec3 q = animRot(ph)*(p - aPivot) + aPivot;
   q.y += sin(uTime*aAnim.w + ph)*aAnim.z*min(1.0, instAct());
+  // construction: the structure rises out of its foundation (the scaffold stands at full height)
+  if (aInst.y > 0.001 && aStage > -0.5) q.y = min(q.y, 0.15 + (1.0 - aInst.y) * 7.0);
   return q;
 }
 `;

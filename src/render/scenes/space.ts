@@ -177,6 +177,7 @@ const SYSTEM: { r: number; size: number; look: ConstructorParameters<typeof Plan
 ];
 
 export class InterstellarScene extends EraScene {
+  protected override frameOutward = true;
   readonly era = 6;
   get title(): string { return ERAS[5]!.name; }
   private planets: { p: Planet; r: number; a: number; speed: number; stations: THREE.InstancedMesh }[] = [];
@@ -212,7 +213,8 @@ export class InterstellarScene extends EraScene {
       }
       p.group.add(st);
       this.scene.add(p.group);
-      this.planets.push({ p, r: d.r, a: i * 1.7, speed: d.speed, stations: st });
+      // the home world (index 1) holds still so the camera can stay on its orbital districts
+      this.planets.push({ p, r: d.r, a: i === 1 ? 0 : i * 1.7, speed: i === 1 ? 0 : d.speed, stations: st });
       for (let k = 0; k < 128; k++) {
         const a0 = (k / 128) * Math.PI * 2, a1 = ((k + 1) / 128) * Math.PI * 2;
         orbitPts.push(new THREE.Vector3(Math.cos(a0) * d.r, 0, Math.sin(a0) * d.r), new THREE.Vector3(Math.cos(a1) * d.r, 0, Math.sin(a1) * d.r));
@@ -245,7 +247,7 @@ export class InterstellarScene extends EraScene {
     for (const p of this.planets) {
       p.a += p.speed * dt;
       p.p.group.position.set(Math.cos(p.a) * p.r, 0, Math.sin(p.a) * p.r);
-      p.p.group.rotation.y += dt * 0.05;
+      if (p.speed) p.p.group.rotation.y += dt * 0.05; // the home world (and its districts) stays put
     }
   }
 
@@ -303,8 +305,8 @@ export class GalacticScene extends EraScene {
   private shock!: Shockwave;
 
   protected build(ctx: Ctx): void {
-    this.bloom = { strength: 0.7, radius: 0.65, threshold: 0.86 };
-    this.exposure = 0.95;
+    this.bloom = { strength: 0.6, radius: 0.6, threshold: 0.88 };
+    this.exposure = 0.85;
     this.scene.add(spaceDome(ctx.u, { c1: '#3a2008', c2: '#ffb000', c3: '#ffe066', density: 0.7, band: 1.2 }, ctx.detail));
     this.environment('#2a1a08', '#a07020', '#0a0602', '#fff0c0', 1);
     this.scene.add(new THREE.AmbientLight('#2a2010', 0.8));

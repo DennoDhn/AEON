@@ -116,7 +116,13 @@ export class Navigator {
 
     // scale ladder
     out.push(h('div', { class: 'ws-sub' }, 'Maßstab'));
-    out.push(h('ol', { class: 'nv-ladder' }, ...ladder(s, here).reverse().map((st) => h('li', null,
+    // only the next locked level is relevant; the ones beyond collapse into one line
+    const steps = ladder(s, here);
+    const firstLocked = steps.findIndex((x) => x.state === 'locked');
+    const hidden = firstLocked >= 0 ? steps.length - firstLocked - 1 : 0;
+    const shown = (hidden > 0 ? steps.slice(0, firstLocked + 1) : steps).reverse();
+    if (hidden > 0) out.push(h('p', { class: 'tiny muted nv-more' }, `+ ${hidden} ${hidden === 1 ? 'weitere Ebene' : 'weitere Ebenen'} im späteren Spielverlauf`));
+    out.push(h('ol', { class: 'nv-ladder' }, ...shown.map((st) => h('li', null,
       h('button', { class: `nv-step ${st.state}`, disabled: !st.node || st.state === 'here', onclick: () => st.node && this.go(st.node) },
         h('b', null, LEVEL_NAMES[st.level]), h('span', null, st.state === 'locked' ? '' : st.name),
         h('small', null, st.state === 'locked' ? st.note : st.state === 'here' ? `Hier · ${st.note}` : st.note),

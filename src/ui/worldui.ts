@@ -8,6 +8,8 @@ import { ancestors, HOME_SITE, LEVEL_NAMES, NODE_BY_ID } from '../content/atlas'
 import { BLD_BY_ID } from '../content/buildings';
 import { RES_BY_ID } from '../content/resources';
 import { horizon, isOpen, nodeOpenSites, reachable } from '../engine/world';
+import { contextAction, runContext, type CtxAction, type CtxVerb } from '../engine/context';
+import { markDirty } from '../engine/modifiers';
 import type { App } from './app';
 import { h, setText } from './dom';
 import { ico, resGlyph } from './icons';
@@ -28,6 +30,14 @@ export class WorldUI {
   private pins = new Map<string, PinEl>();
   private barKey = '';
   private lastStatus = 0;
+  /** context main action (one prominent next step for this place) */
+  act: HTMLButtonElement;
+  private actIco: HTMLElement;
+  private actLabel: HTMLElement;
+  private actNote: HTMLElement;
+  private actBar: HTMLElement;
+  private actKey = '';
+  private cur: CtxAction | null = null;
 
   constructor(private app: App) {
     this.up = h('button', { class: 'pb-up', title: 'Eine Ebene hinaus (Herauszoomen)', 'aria-label': 'Eine Ebene hinaus', onclick: () => this.goUp() }, ico('chevron', 16));
@@ -42,6 +52,12 @@ export class WorldUI {
         h('button', { class: 'pb-tb', title: 'Ort verwalten', onclick: () => this.app.openPlace(this.app.place) }, this.title, this.sub)),
       this.home,
       h('button', { class: 'pb-manage', title: 'Ort verwalten', 'aria-label': 'Ort verwalten', onclick: () => this.app.openPlace(this.app.place) }, ico('more', 16)));
+    this.actIco = h('span', { class: 'pa-i' });
+    this.actLabel = h('b', { class: 'pa-l' });
+    this.actNote = h('small', { class: 'pa-n' });
+    this.actBar = h('i', { class: 'pa-bar' });
+    this.act = h('button', { class: 'pb-act', 'data-verb': '', onclick: () => this.runAct() }, this.actIco, h('span', { class: 'pa-t' }, this.actLabel, this.actNote), this.actBar);
+    this.bar.append(this.act);
     this.pinsEl = h('div', { class: 'pins', 'aria-label': 'Orte und Anlagen in der Welt' });
   }
 
@@ -80,7 +96,47 @@ export class WorldUI {
     if (now - this.lastStatus > 500) {
       this.lastStatus = now;
       setText(this.sub, `${LEVEL_NAMES[n.level]} · ${placeStatus(s, id)}`);
+      this.updateAct();
     }
+  }
+
+  private static ICON: Record<CtxVerb, string> = { explore: 'target', open: 'expansion', enter: 'eye', build: 'build', expand: 'expansion', modernize: 'research', manage: 'more', wait: 'timewarp' };
+
+  /** refresh the context action (2 Hz; DOM touched only on change) */
+  updateAct(): void {
+    const a = contextAction(this.app.game.state, this.app.place);
+    this.cur = a;
+    const key = `${a.verb}|${a.target}|${a.bid ?? ''}|${a.ok}`;
+    if (key !== this.actKey) {
+      this.actKey = key;
+      this.act.dataset.verb = a.verb;
+      this.actIco.replaceChildren(ico(WorldUI.ICON[a.verb], 16));
+      setText(this.actLabel, a.label);
+      this.act.classList.toggle('ok', a.ok && a.verb !== 'manage');
+      this.act.classList.toggle('blocked', !a.ok && a.verb !== 'wait');
+      this.act.setAttribute('aria-label', `${a.label}: ${a.note}`);
+    }
+    setText(this.actNote, a.note);
+    this.actBar.style.width = a.progress !== undefined ? `${(a.progress * 100).toFixed(1)}%` : '0';
+  }
+
+  private runAct(): void {
+    const a = this.cur ?? contextAction(this.app.game.state, this.app.place);
+    const s = this.app.game.state;
+    if (a.verb === 'manage' || a.verb === 'wait' || !a.ok) {
+      // not possible right now: the place panel explains why and offers everything else
+      this.app.openPlace(a.verb === 'wait' || !a.ok ? a.target : this.app.place);
+      return;
+    }
+    const r = runContext(s, a);
+    if (!r.ok) { this.app.audio.play('error'); return; }
+    markDirty(s);
+    this.app.game.refreshRates();
+    this.app.audio.play(a.verb === 'open' ? 'buyBig' : a.verb === 'explore' ? 'launch' : a.verb === 'modernize' ? 'research' : a.verb === 'enter' ? 'toggle' : 'buy');
+    if (a.verb === 'build') this.app.world?.pulse();
+    if (r.go && r.go !== this.app.place) this.app.go(r.go);
+    this.actKey = '';
+    this.updateAct();
   }
 
   /** ~20 Hz from the renderer */

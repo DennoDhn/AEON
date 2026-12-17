@@ -4,13 +4,14 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { loadPlaywright } from './pw.mjs';
 
-const PORT = 4179;
+// E2E_PORT: test an already running server (e.g. a static copy of dist) instead of starting vite preview
+const PORT = Number(process.env.E2E_PORT ?? 4179);
 const BASE = `http://localhost:${PORT}/`;
 const SHOTS = new URL('../reports/e2e/', import.meta.url).pathname;
 mkdirSync(SHOTS, { recursive: true });
 
-const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', detached: true });
-await new Promise((r) => setTimeout(r, 2500));
+const server = process.env.E2E_PORT ? null : spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'ignore', detached: true });
+if (server) await new Promise((r) => setTimeout(r, 2500));
 
 const { chromium } = await loadPlaywright();
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -737,7 +738,7 @@ await test('Keine Laufzeitfehler insgesamt', async () => {
 });
 
 await browser.close();
-try { process.kill(-server.pid, 'SIGTERM'); } catch { server.kill(); }
+if (server) { try { process.kill(-server.pid, 'SIGTERM'); } catch { server.kill(); } }
 console.log(results.join('\n'));
 console.log(`\n${results.length - failed}/${results.length} bestanden`);
 process.exit(failed ? 1 : 0);

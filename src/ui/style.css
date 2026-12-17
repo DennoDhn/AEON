@@ -777,3 +777,39 @@ h4.sec { margin: 16px 0 6px; font-size: 10.5px; letter-spacing: 0.16em; text-tra
 .bt-pause, .bt-live, .bt-end { min-width: 0; }
 .ft-scrap { background: none; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); width: 28px; height: 28px; display: inline-grid; place-items: center; padding: 0; cursor: pointer; }
 .ft-sector > small, .ft-design > small { display: block; margin-top: 2px; }
+
+/* --- context main action (Phase V): one prominent next step per place, second row of the place bar --- */
+.placebar { flex-wrap: wrap; }
+.placebar .pb-main { flex: 1 1 0; }
+.placebar .pb-act { flex: 0 0 100%; order: 9; position: relative; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 5px 10px; border-top: 1px solid var(--line) !important; color: var(--titan); cursor: pointer; overflow: hidden; }
+.pb-act .pa-i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: rgba(255, 255, 255, 0.06); color: var(--accent); flex-shrink: 0; }
+.pb-act .pa-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.pb-act .pa-l { font-size: 13px; font-weight: 700; letter-spacing: 0.02em; }
+.pb-act .pa-n { font-size: 10.5px; color: var(--titan-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb-act .pa-bar { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--accent); box-shadow: 0 0 6px var(--accent); transition: width 0.5s linear; }
+.pb-act.ok { background: linear-gradient(90deg, rgba(255, 207, 107, 0.2), rgba(255, 207, 107, 0.04)) !important; }
+.pb-act.ok .pa-i { background: var(--gold); color: #1a1405; box-shadow: 0 0 14px -2px var(--gold); }
+.pb-act.ok .pa-l { color: #fff3d6; }
+.pb-act.blocked .pa-i { color: var(--muted); }
+.pb-act.blocked .pa-l { color: var(--titan-dim); }
+.pb-act:active { filter: brightness(1.2); }
+@media (max-height: 520px) and (orientation: landscape) { .placebar .pb-act { min-height: 32px; padding: 3px 8px; } .pb-act .pa-i { width: 22px; height: 22px; } }
+@media (max-width: 899px) and (min-height: 521px) {
+  /* phone: messages sit above the action buttons, not over the place bar and its main action */
+  .toasts { top: auto !important; bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 96px); flex-direction: column-reverse; }
+  .view-tag { top: calc(var(--safe-top) + 246px); }
+}
+@media (max-width: 899px) and (min-height: 521px) {
+  /* one main panel at a time: with the drawer open an event shrinks to a chip above it */
+  body.drawer-open .event-card { top: calc(var(--safe-top) + 104px) !important; bottom: auto; max-height: none; padding: 8px 12px; border-radius: 999px; width: auto; max-width: calc(100% - 20px); cursor: pointer; animation: none; }
+  body.drawer-open .event-card > :not(h3) { display: none; }
+  body.drawer-open .event-card h3 { margin: 0; font-size: 12.5px; }
+  body.drawer-open .event-card h3::before { content: 'Ereignis · '; color: var(--violet); font-weight: 600; }
+  body.drawer-open .event-card h3::after { content: '  ›'; color: var(--muted); }
+  body.drawer-open .toasts { bottom: auto; top: calc(var(--safe-top) + 150px) !important; flex-direction: column; }
+}
+/* the place bar keeps a fixed width: a changing action note must not move its buttons */
+.placebar { width: calc(100% - 20px - 66px); }
+@media (min-width: 900px), (max-height: 520px) and (orientation: landscape) { .placebar { width: min(520px, calc(100% - 640px)); } }
+@media (max-height: 520px) and (orientation: landscape) { .placebar { width: calc(100% - 430px); } }
+.pb-act .pa-t { flex: 1; }

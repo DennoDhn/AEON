@@ -515,6 +515,38 @@ export const MODELS: Record<string, Make> = {
     }
     for (let i = 0; i < 5; i++) b.add('glow', G.torus(2.0 - i * 0.35, 0.03, 3, b.seg(36)), { p: [0, 2.8, -1.0 + i * 0.5] }, { axis: 'z', speed: 0.3 * (i % 2 ? 1 : -1), pivot: [0, 2.8, 0] });
   },
+
+  // ------------------------------------------------------------ vehicles (traffic between districts)
+  'veh-drone'(b) {
+    // cargo quadcopter: chamfered body, four rotor arms with spinning blades, landing skids
+    b.add('hull', G.chamfer(0.9, 0.32, 1.3, 0.08), { p: [0, 0.32, 0] });
+    b.add('win', G.chamfer(0.6, 0.16, 0.4, 0.04), { p: [0, 0.52, 0.38] });
+    for (const [x, z] of [[0.75, 0.75], [-0.75, 0.75], [0.75, -0.75], [-0.75, -0.75]] as const) {
+      b.add('metal', G.box(Math.hypot(x, z), 0.06, 0.1), { p: [x / 2, 0.42, z / 2], r: [0, Math.atan2(z, x) * -1, 0] });
+      b.add('metal', G.cyl(0.07, 0.07, 0.14, 6), { p: [x, 0.47, z] });
+      b.add('glass', G.cyl(0.38, 0.38, 0.02, b.seg(14)), { p: [x, 0.55, z] }, { axis: 'y', speed: 26, pivot: [x, 0.55, z] });
+    }
+    for (const x of [0.32, -0.32]) b.add('metal', G.box(0.05, 0.05, 1.2), { p: [x, 0.05, 0] });
+    b.add('glow', G.box(0.5, 0.04, 0.04), { p: [0, 0.3, -0.66] });
+  },
+  'veh-shuttle'(b) {
+    // shuttle: lifting body, swept wings, twin engines glowing at the rear
+    b.add('hull', G.cyl(0.25, 0.42, 1.8, b.seg(10)), { p: [0, 0, 0], r: [PI / 2, 0, 0] });
+    b.add('win', G.sphere(0.27, b.seg(10), b.seg(6)), { p: [0, 0.08, 0.86], s: [1, 0.7, 1.3] });
+    b.add('metal', G.prism(3, 0.95, 0.06), { p: [0, -0.05, -0.25], r: [0, PI / 2, 0], s: [1.6, 1, 1] });
+    for (const x of [0.28, -0.28]) {
+      b.add('metal', G.cyl(0.13, 0.15, 0.5, b.seg(8)), { p: [x, 0, -0.85], r: [PI / 2, 0, 0] });
+      b.add('glow', G.cyl(0.1, 0.1, 0.05, b.seg(8)), { p: [x, 0, -1.11], r: [PI / 2, 0, 0] });
+    }
+    b.add('metal', G.box(0.05, 0.42, 0.4), { p: [0, 0.3, -0.62] });
+  },
+  'veh-skiff'(b) {
+    // field skiff: faceted hull inside a rotating stabiliser ring
+    b.add('hull', G.octa(0.55), { p: [0, 0, 0], s: [0.8, 0.6, 1.6] });
+    b.add('glow', G.octa(0.18), { p: [0, 0, 0.75] });
+    b.add('accent', G.torus(0.72, 0.035, 4, b.seg(24)), { p: [0, 0, -0.1] }, { axis: 'z', speed: 2.2, pivot: [0, 0, -0.1] });
+    b.add('metal', G.box(1.5, 0.04, 0.16), { p: [0, 0, -0.35] });
+  },
 };
 
 export function hasModel(kind: string): boolean {

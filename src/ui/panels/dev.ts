@@ -49,7 +49,9 @@ export class DevPanel extends Panel {
   private tab: Tab = 'res';
   private res = 'energy';
   private busy = '';
-  private preview: { dispose(): void; show(kind: string, era: number, detail?: number): void; tris: number } | null = null;
+  private preview: { dispose(): void; show(kind: string, era: number, detail?: number, level?: number, build?: number): void; tris: number } | null = null;
+  private pvLevel = 0;
+  private pvBuild = 0;
   private pvKind = 'core';
   private pvEra = 3;
   private pvDetail = 1;
@@ -321,11 +323,14 @@ export class DevPanel extends Panel {
     // model preview
     const cv = h('canvas', { style: 'width:100%;height:260px;display:block;border-radius:10px;border:1px solid var(--line)' });
     const info = h('p', { class: 'tiny muted' });
-    const kinds = [...new Set(BUILDINGS.map((b) => b.visual as string))];
-    const kindSel = h('select', { onchange: (e: Event) => { this.pvKind = (e.target as HTMLSelectElement).value; this.showPreview(info); } }, ...kinds.map((k) => h('option', { value: k, selected: k === this.pvKind }, `${k} – ${BUILDINGS.filter((b) => b.visual === k).map((b) => b.name).slice(0, 2).join(', ')}`)));
+    const kinds = [...new Set(BUILDINGS.map((b) => b.visual as string)), 'veh-drone', 'veh-shuttle', 'veh-skiff'];
+    const VEH: Record<string, string> = { 'veh-drone': 'Fahrzeug: Lastendrohne (Zeitalter 1–4)', 'veh-shuttle': 'Fahrzeug: Fähre (5–7)', 'veh-skiff': 'Fahrzeug: Feldgleiter (8–12)' };
+    const kindSel = h('select', { onchange: (e: Event) => { this.pvKind = (e.target as HTMLSelectElement).value; this.showPreview(info); } }, ...kinds.map((k) => h('option', { value: k, selected: k === this.pvKind }, VEH[k] ?? `${k} – ${BUILDINGS.filter((b) => b.visual === k).map((b) => b.name).slice(0, 2).join(', ')}`)));
     const eraSel = h('select', { onchange: (e: Event) => { this.pvEra = Number((e.target as HTMLSelectElement).value); this.showPreview(info); } }, ...ERAS.map((e) => h('option', { value: String(e.id), selected: e.id === this.pvEra }, `Palette ${e.id} ${e.name}`)));
     const det = seg<number>([[1, 'LOD hoch'], [0.5, 'LOD niedrig']], this.pvDetail, (v) => { this.pvDetail = v; this.showPreview(info); });
-    this.el.append(h('div', { class: 'card' }, h('h3', null, 'Modellvorschau'), h('div', { class: 'row wrap', style: 'gap:6px;margin-bottom:6px' }, kindSel, eraSel, det), cv, info));
+    const lvl = seg<number>([[0, 'Stufe 0'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']], this.pvLevel, (v) => { this.pvLevel = v; this.showPreview(info); });
+    const bld = seg<number>([[0, 'Fertig'], [0.6, 'Im Bau']], this.pvBuild, (v) => { this.pvBuild = v; this.showPreview(info); });
+    this.el.append(h('div', { class: 'card' }, h('h3', null, 'Modellvorschau'), h('div', { class: 'row wrap', style: 'gap:6px;margin-bottom:6px' }, kindSel, eraSel, det), h('div', { class: 'row wrap', style: 'gap:6px;margin-bottom:6px' }, h('span', { class: 'tiny muted' }, 'Modernisierung'), lvl, bld), cv, info));
     if (this.preview) { this.preview.dispose(); this.preview = null; }
     void import('../../render/preview').then((m) => {
       if (!cv.isConnected) return;
@@ -336,7 +341,7 @@ export class DevPanel extends Panel {
 
   private showPreview(info: HTMLElement): void {
     if (!this.preview) return;
-    this.preview.show(this.pvKind, this.pvEra, this.pvDetail);
+    this.preview.show(this.pvKind, this.pvEra, this.pvDetail, this.pvLevel, this.pvBuild);
     setText(info, `${this.pvKind}: ${Math.round(this.preview.tris).toLocaleString('de-DE')} Dreiecke · bewegliche Teile werden im Vertex-Shader animiert`);
   }
 

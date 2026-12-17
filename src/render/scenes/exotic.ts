@@ -143,8 +143,8 @@ export class GravityScene extends EraScene {
   private bh = new THREE.Group();
 
   protected build(ctx: Ctx): void {
-    this.bloom = { strength: 0.77, radius: 0.7, threshold: 0.86 };
-    this.exposure = 1.05;
+    this.bloom = { strength: 0.66, radius: 0.65, threshold: 0.88 };
+    this.exposure = 0.92;
     this.scene.add(spaceDome(ctx.u, { c1: '#0a1a40', c2: '#3a1a6a', c3: '#2a6a70', density: 0.35, band: 0.6, stars: 1.4 }, ctx.detail));
     this.environment('#0a1430', '#3a2a6a', '#020308', '#ffd0a0', 0.9);
     this.scene.add(new THREE.AmbientLight('#1a2040', 0.7));

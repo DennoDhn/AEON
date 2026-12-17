@@ -842,7 +842,10 @@ export class App {
       this.eventEl?.remove();
       this.eventId = act.id + s.stats.eventsSeen;
       this.audio.play('event');
-      this.eventEl = h('div', { class: 'event-card', role: 'alertdialog', 'aria-label': def.name },
+      this.eventEl = h('div', { class: 'event-card', role: 'alertdialog', 'aria-label': def.name, onclick: () => {
+        // phone with an open drawer: the card is a compact chip – tapping it brings the event back
+        if (isSheetLayout() && this.drawer.classList.contains('open')) this.close();
+      } },
         h('div', { class: 'ek' }, 'Ereignis'), h('h3', null, def.name), h('p', null, def.text),
         ...def.choices.map((c, i) => h('button', { class: `btn choice ${i === 0 ? '' : 'primary'}`, onclick: () => {
           const res = resolveEvent(this.game.state, i);
@@ -924,7 +927,7 @@ export class App {
     const t = h('div', { class: `toast ${kind}` }, ico(isAch ? 'achievements' : kind === 'bad' || kind === 'warn' ? 'info' : kind === 'good' ? 'check' : 'info', 15), h('span', null, text));
     if (isAch) this.achToast = { el: t, n: 1, at: performance.now() };
     this.toastsEl.append(t);
-    while (this.toastsEl.children.length > 3) this.toastsEl.firstElementChild!.remove();
+    while (this.toastsEl.children.length > (isSheetLayout() ? 2 : 3)) this.toastsEl.firstElementChild!.remove();
     setTimeout(() => t.remove(), 4100);
     if (kind === 'good' && isAch) this.audio.play('achievement');
   }
