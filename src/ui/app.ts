@@ -48,6 +48,7 @@ import { FacilityPanel, PlacePanel } from './panels/place';
 import { CampaignPanel } from './panels/campaign';
 import { FrontierPanel } from './panels/frontier';
 import { fxText, RelicsPanel } from './panels/relics';
+import { ChainsPanel } from './panels/chains';
 import { RARITIES } from '../content/relics';
 import { rarityOf, relicDef } from '../engine/relicfx';
 import { ARTIFACT_BY_ID } from '../engine/artifacts';
@@ -135,7 +136,7 @@ export class App {
     const more = new MorePanel(this);
     this.panels = [
       new BuildPanel(this), new ResearchPanel(this), new AutomationPanel(this), new ExpansionPanel(this), new PrestigePanel(this), more,
-      new CampaignPanel(this), new FrontierPanel(this), new RelicsPanel(this), new ChallengesPanel(this), new AchievementsPanel(this), new StatsPanel(this), new ArchivePanel(this), new SettingsPanel(this), new DevPanel(this),
+      new CampaignPanel(this), new FrontierPanel(this), new RelicsPanel(this), new ChainsPanel(this), new ChallengesPanel(this), new AchievementsPanel(this), new StatsPanel(this), new ArchivePanel(this), new SettingsPanel(this), new DevPanel(this),
       new PlacePanel(this), new FacilityPanel(this),
     ];
     this.tabs = this.panels.slice(0, 6);
