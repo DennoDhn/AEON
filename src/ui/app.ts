@@ -662,6 +662,17 @@ export class App {
     this.tabbar.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.classList.toggle('mt', b.dataset.tab === tab));
   }
 
+  /** close-up of a megaproject: go to the site where it stands, then fly to it */
+  viewProject(id: string): void {
+    const p = PROJECTS.find((x) => x.id === id);
+    if (!p) return;
+    const site = primarySite(this.game.state, p.era);
+    this.close();
+    const here = this.place === site;
+    if (!here) this.go(site);
+    window.setTimeout(() => this.world?.focusOn(id), here ? 0 : 1800);
+  }
+
   /** take the player to where a mission is done and highlight the control */
   goMission(m: MissionDef): void {
     const t = m.go;

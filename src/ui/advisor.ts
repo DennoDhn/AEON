@@ -170,7 +170,7 @@ export function advise(s: GameState, rates: Rates): Hint[] {
     out.push({ id: `scan-${scannable.id}`, prio: cap && load > cap * 0.85 ? 2 : 3.8, kind: 'world', title: `Unerforschtes Gebiet: ${scannable.name}`, why: 'Eine Expedition vermisst neue Standorte. Erst danach können sie erschlossen werden.', action: { label: 'Erkunden', run: `place:${scannable.id}` } });
   }
   if (worst && wr > 1) {
-    out.push({ id: 'crowded', prio: 1.6, kind: 'problem', title: `${NODE_BY_ID[worst]!.name} ist überbelegt`, why: `${siteLoad(s, worst)} Anlagen auf ${siteCapacity(s, worst)} Plätzen – die überzähligen arbeiten nur mit halber Leistung. Fläche ausbauen, Anlagen verlagern oder neue Gebiete erschließen.`, action: { label: 'Standort verwalten', run: `place:${worst}` } });
+    out.push({ id: 'crowded', prio: 1.6, kind: 'problem', title: `${NODE_BY_ID[worst]!.name} überbelegt – Platz schaffen`, why: `${siteLoad(s, worst)} Anlagen auf ${siteCapacity(s, worst)} Plätzen – die überzähligen arbeiten nur mit halber Leistung. Fläche ausbauen, Anlagen verlagern oder neue Gebiete erschließen.`, action: { label: 'Standort verwalten', run: `place:${worst}` } });
   }
   if (govUnlocked(s, 'region') && !Object.keys(s.world.gov).length && open.length >= 4) {
     out.push({ id: 'gov', prio: 4, kind: 'automation', title: `${GOVERNANCE.region.name} verfügbar`, why: 'Lass ganze Regionen selbst verwalten: Modernisierung, Infrastruktur, Spezialisierung, Erkundung und Erschließung.', action: { label: 'Region öffnen', run: `place:${NODE_BY_ID[open[open.length - 1]!]!.parent}` } });

@@ -7,6 +7,7 @@ import { hasFeature } from '../../engine/modifiers';
 import { contributeProject, projectRemaining, projectState } from '../../engine/progression';
 import { patchCosts, fmtTime, h, progress, seg, setProgress, setText } from '../dom';
 import { Panel } from '../panel';
+import { ico } from '../icons';
 
 type Tab = 'projects' | 'expeditions' | 'artifacts';
 
@@ -66,6 +67,7 @@ export class ExpansionPanel extends Panel {
       const card = h('div', { class: `card${locked ? ' locked' : ''}` },
         h('div', { class: 'row' }, h('h3', null, p.name), h('span', { class: 'spacer' }), h('span', { class: 'pill' }, `Z${p.era}`), h('span', { class: 'pill gold' }, `Stufe ${st.stage}/${p.stages}`)),
         h('p', { class: 'small' }, p.desc), h('p', { class: 'small good' }, p.reward), stageBar);
+      if (!locked && this.app.world) card.append(h('button', { class: 'btn sm ghost proj-view', onclick: () => this.app.viewProject(p.id) }, ico('eye', 14), ' In der Welt ansehen'));
       if (locked) card.append(h('p', { class: 'tiny muted' }, `Ab Zeitalter ${p.era}.`));
       else if (done) card.append(h('p', { class: 'good small' }, '✓ Vollendet'));
       else {

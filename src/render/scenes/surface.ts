@@ -105,6 +105,10 @@ abstract class SurfaceScene extends EraScene {
   }
 
   protected avoid(_x: number, _z: number): boolean { return false; }
+  protected override landmarkPos(k: number): THREE.Vector3 {
+    const p = super.landmarkPos(k);
+    return p.setY(this.terrain.height(p.x, p.z) - 0.4);
+  }
   protected override hubPos(): THREE.Vector3 { return new THREE.Vector3(0, this.hero.position.y + 6 * this.hero.scale.y, 0); }
   protected override edgePos(k: number): THREE.Vector3 { const a = 2.4 + k * 0.7; const x = Math.cos(a) * 150, z = Math.sin(a) * 150; return new THREE.Vector3(x, this.terrain.height(x, z) + 14, z); }
   protected abstract decorate(ctx: Ctx): void;

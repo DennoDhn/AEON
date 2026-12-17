@@ -9,7 +9,8 @@
  * transitions and the cinematic sequences.
  */
 import * as THREE from 'three';
-import { PROJECTS } from '../content/projects';
+import { PROJECTS, projectStageCost } from '../content/projects';
+import { hasLandmark } from './landmark';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -26,7 +27,7 @@ import { AtlasScene } from './scenes/atlas';
 import { prefs, type Quality } from '../ui/prefs';
 import { CameraRig } from './camera';
 import { sharedUniforms, type SharedUniforms } from './kit';
-import { clearGeometryCache } from './field';
+import { clearGeometryCache, opColor } from './field';
 import type { EraScene, Snap } from './scenes/base';
 import { GenesisScene, IndustrialScene, SingularityScene, PlanetaryScene } from './scenes/surface';
 import { OrbitalScene, InterstellarScene, GalacticScene } from './scenes/space';
@@ -421,6 +422,31 @@ export class World implements WorldView {
     const rates = this.getRates?.();
     if (isSite) {
       snap.site = this.node;
+      const st = s.world?.sites[this.node];
+      if (st) {
+        const ops: Record<string, [number, number, number]> = {};
+        for (const [bid, n] of Object.entries(st.b)) {
+          if (!n) continue;
+          const eff = rates?.eff[bid] ?? 1;
+          ops[bid] = st.off[bid] || s.paused?.[bid] ? opColor('off') : eff < 0.95 ? opColor('short', eff) : st.mode[bid] === 1 ? opColor('over') : st.mode[bid] === -1 ? opColor('eco') : opColor('ok');
+        }
+        snap.ops = ops;
+      }
+      // legendary objects: a megaproject of this scene's era stands at that era's main site
+      const se = this.sceneEra(this.node);
+      if (s.world && primarySite(s, se) === this.node) {
+        snap.landmarks = PROJECTS.filter((p) => p.era === se && hasLandmark(p.id) && (s.era >= p.era || this.previewProjects)).map((p) => {
+          const ps = s.projects[p.id];
+          const stage = this.previewProjects ? p.stages : ps?.stage ?? 0;
+          let frac = 0;
+          if (ps && stage < p.stages) {
+            const cost = projectStageCost(p, stage);
+            const ks = Object.keys(cost);
+            frac = ks.reduce((a, r) => a + Math.min(1, (ps.progress[r]?.toNumber() ?? 0) / Math.max(1e-300, cost[r]!)), 0) / Math.max(1, ks.length);
+          }
+          return { id: p.id, name: p.name, stage, stages: p.stages, frac };
+        });
+      }
       if (rates && s.world) snap.flows = siteFlows(s, this.node, rates).map((f) => ({ from: f.from, to: f.to, color: RES_BY_ID[f.res]?.color ?? '#ffffff', w: f.w }));
     } else if (rates && s.world) {
       snap.atlas = { node: this.node, level: node.level, era: s.era, children: mapChildren(s, this.node, rates) };
@@ -445,6 +471,8 @@ export class World implements WorldView {
     try { const st = this.getState(); if (st.world) st.world.view = node.id; } catch { /* ignore */ }
     this.snap = this.takeSnap();
     sc.apply(this.snap, true);
+    if (this.snap.ops) for (const f of sc.fields) f.setOps(this.snap.ops);
+    if (this.snap.landmarks) sc.setLandmarks(this.snap.landmarks);
     if (this.snap.flows) sc.setFlows(this.snap.flows);
     sc.setPixelRatio(this.renderer.getPixelRatio());
     if (this.renderPass) this.renderPass.scene = sc.scene;
@@ -514,7 +542,16 @@ export class World implements WorldView {
   /** fly the camera to a place marker or building group of the current view */
   focusOn(id: string): void {
     const a = this.cur?.anchors().find((x) => x.id === id);
-    if (a) this.rig.focus(a.p.clone().setY(a.p.y - a.h), Math.max(3, a.h));
+    if (a) { this.rig.focus(a.p.clone().setY(a.p.y - a.h), Math.max(3, a.h)); return; }
+    const l = this.cur?.landmarks.get(id);
+    if (l) { this.rig.focus(l.group.position.clone().setY(l.group.position.y + l.height * 0.45), Math.max(10, l.height * 0.8)); this.onFocus?.(PROJECTS.find((p) => p.id === id)?.name ?? id); }
+  }
+
+  /** the site where a megaproject stands (null: not shown as a landmark) */
+  landmarkSite(id: string): string | null {
+    const p = PROJECTS.find((x) => x.id === id);
+    if (!p || !hasLandmark(p.id)) return null;
+    return primarySite(this.getState(), p.era);
   }
 
   private fail(reason: string): void {
@@ -598,6 +635,8 @@ export class World implements WorldView {
       this.lastSnap = now;
       this.snap = this.takeSnap();
       this.cur?.apply(this.snap, false);
+      if (this.cur && this.snap.ops) for (const f of this.cur.fields) f.setOps(this.snap.ops);
+      if (this.cur && this.snap.landmarks) this.cur.setLandmarks(this.snap.landmarks);
       if (this.snap.flows) this.cur?.setFlows(this.snap.flows);
       // follow the civilisation's newest era unless the player navigates
       if (!this.manual && this.snap.era !== this.followedEra && !this.pending && !this.seqDone) { this.followedEra = this.snap.era; this.showNode(primarySite(this.getState(), this.snap.era), false); }

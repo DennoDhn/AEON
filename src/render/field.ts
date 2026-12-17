@@ -57,6 +57,23 @@ interface Entry {
   born: Float32Array;
   dirty: boolean;
   farMask: Uint8Array;
+  /** operating-state colour currently applied */
+  op: string;
+}
+
+const WHITE = new THREE.Color(1, 1, 1);
+const OPC = new THREE.Color();
+
+/** operating state → instance colour (green channel encodes the animation activity, see kit instAct) */
+export function opColor(state: 'off' | 'short' | 'eco' | 'over' | 'ok', eff = 1): [number, number, number] {
+  const g = (act: number) => 0.4 + 0.6 * act;
+  switch (state) {
+    case 'off': return [0.24, g(0), 0.32];
+    case 'short': { const a = Math.max(0.15, Math.min(1, eff)); return [1.05, g(a), g(a) * 0.92]; }
+    case 'eco': return [0.8, g(0.7), 0.95];
+    case 'over': return [1.3, g(1.45), 1.05];
+    default: return [1, 1, 1];
+  }
 }
 
 const M = new THREE.Matrix4();
@@ -79,15 +96,17 @@ export class ModelField {
     hi.frustumCulled = false;
     hi.castShadow = this.shadows;
     hi.receiveShadow = this.shadows;
+    for (let i = 0; i < n; i++) hi.setColorAt(i, WHITE); // colour attribute from the start: no recompile later
     this.group.add(hi);
     let lo: THREE.InstancedMesh | null = null;
     if (this.detail >= 0.66 && this.lodDist > 0) {
       lo = new THREE.InstancedMesh(modelGeometry(t.kind, 0.3), this.mats, n);
       lo.count = 0;
       lo.frustumCulled = false;
+      for (let i = 0; i < n; i++) lo.setColorAt(i, WHITE);
       this.group.add(lo);
     }
-    this.entries.push({ t, hi, lo, shown: 0, boost: 1, born: new Float32Array(n).fill(-99), dirty: true, farMask: new Uint8Array(n) });
+    this.entries.push({ t, hi, lo, shown: 0, boost: 1, born: new Float32Array(n).fill(-99), dirty: true, farMask: new Uint8Array(n), op: '1,1,1' });
   }
 
   setCounts(counts: Record<string, number>, instant = false): void {
@@ -100,6 +119,22 @@ export class ModelField {
         e.shown = shown;
         e.boost = boost;
         e.dirty = true;
+      }
+    }
+  }
+
+  /** live operating state per building type (colour tint + animation speed of every copy) */
+  setOps(ops: Record<string, [number, number, number]>): void {
+    for (const e of this.entries) {
+      const c = ops[e.t.id] ?? [1, 1, 1];
+      const k = c.map((v) => v.toFixed(2)).join(',');
+      if (k === e.op) continue;
+      e.op = k;
+      OPC.setRGB(c[0], c[1], c[2], THREE.LinearSRGBColorSpace);
+      for (const m of e.lo ? [e.hi, e.lo] : [e.hi]) {
+        const n = m.instanceMatrix.count;
+        for (let i = 0; i < n; i++) m.setColorAt(i, OPC);
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
       }
     }
   }

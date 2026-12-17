@@ -214,8 +214,17 @@ float instPhase(){
   return 0.0;
 #endif
 }
+/* per-instance operating state from the simulation, carried in the instance colour's
+   green channel (g = 0.4 + 0.6·activity): stopped, starved, economy, normal, overdrive */
+float instAct(){
+#ifdef USE_INSTANCING_COLOR
+  return clamp((instanceColor.g - 0.4) / 0.6, 0.0, 2.0);
+#else
+  return 1.0;
+#endif
+}
 mat3 animRot(float ph){
-  float a = uTime*aAnim.y*uActivity + ph;
+  float a = uTime*aAnim.y*uActivity*instAct() + ph;
   float c=cos(a), s=sin(a);
   if (aAnim.x < 0.5) return mat3(1.0);
   if (aAnim.x < 1.5) return mat3(c,0.,-s, 0.,1.,0., s,0.,c);
@@ -224,7 +233,7 @@ mat3 animRot(float ph){
 }
 vec3 animPos(vec3 p, float ph){
   vec3 q = animRot(ph)*(p - aPivot) + aPivot;
-  q.y += sin(uTime*aAnim.w + ph)*aAnim.z;
+  q.y += sin(uTime*aAnim.w + ph)*aAnim.z*min(1.0, instAct());
   return q;
 }
 `;

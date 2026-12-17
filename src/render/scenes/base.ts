@@ -7,6 +7,7 @@ import { BUILDINGS } from '../../content/buildings';
 import type { CamLimits, CamPose } from '../camera';
 import { disposeObject, materialSet, type Palette, type SharedUniforms } from '../kit';
 import { ModelField } from '../field';
+import { Landmark, type LandmarkState } from '../landmark';
 import { Streams } from '../fx';
 import type { Level } from '../../content/atlas';
 
@@ -29,6 +30,10 @@ export interface Snap {
   atlas?: AtlasSnap;
   /** visible production flows inside a site */
   flows?: Flow[];
+  /** megaprojects standing at this site, with their real build progress */
+  landmarks?: LandmarkState[];
+  /** operating state per building type at this site (instance colour, see field opColor) */
+  ops?: Record<string, [number, number, number]>;
 }
 
 export interface AtlasChild {
@@ -144,8 +149,30 @@ export abstract class EraScene {
     }
   }
 
+  landmarks = new Map<string, Landmark>();
+  /** where the k-th megastructure stands (scenes with terrain override the height) */
+  protected landmarkPos(k: number): THREE.Vector3 {
+    const a = -0.7 + k * 0.9;
+    return new THREE.Vector3(Math.cos(a) * 112, 0, Math.sin(a) * 112);
+  }
+  setLandmarks(list: LandmarkState[]): void {
+    list.forEach((st, k) => {
+      let l = this.landmarks.get(st.id);
+      if (!l) {
+        l = new Landmark(st.id, this.mats, this.ctx.u, this.ctx.detail, this.landmarkColor());
+        l.group.position.copy(this.landmarkPos(k));
+        l.group.rotation.y = -Math.atan2(l.group.position.z, l.group.position.x) + Math.PI / 2;
+        this.landmarks.set(st.id, l);
+        this.scene.add(l.group);
+      }
+      l.set(st);
+    });
+  }
+  protected landmarkColor(): THREE.ColorRepresentation { return '#7cf7ff'; }
+
   focusables(): Focusable[] {
     const out: Focusable[] = [];
+    for (const l of this.landmarks.values()) out.push({ id: l.id, p: l.group.position.clone().setY(l.group.position.y + l.height * 0.45), h: l.height });
     for (const f of this.fields) out.push(...f.allPositions(200).map((x) => ({ ...x, p: x.p.clone().applyMatrix4(f.group.matrixWorld) })));
     return out;
   }
@@ -208,6 +235,7 @@ export abstract class EraScene {
 
   dispose(): void {
     for (const f of this.fields) f.dispose();
+    for (const l of this.landmarks.values()) l.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       // shared model geometries live in the cache; dispose only scene-owned ones

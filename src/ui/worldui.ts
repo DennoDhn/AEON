@@ -91,8 +91,16 @@ export class WorldUI {
     const seen = new Set<string>();
     const safe = this.safeArea();
     // at most ~12 building pins: biggest groups
+    const phone = window.innerWidth < 600;
     let items = list;
-    if (site) items = [...list].sort((a, b) => (b.n ?? 0) - (a.n ?? 0)).slice(0, 12);
+    if (site) items = [...list].sort((a, b) => (b.n ?? 0) - (a.n ?? 0)).slice(0, phone ? 8 : 12);
+    else {
+      const w = (id: string) => { const n = NODE_BY_ID[id]; return n ? (n.level === 'site' ? (isOpen(s, id) ? 2 : s.world.known[id] ? 1 : 0) : nodeOpenSites(s, id) > 0 ? 2 : 0) : 0; };
+      items = [...list].sort((a, b) => w(b.id) - w(a.id));
+    }
+    // declutter: a pin that would cover a more important one stays hidden this frame
+    const placed: { x: number; y: number; w: number; hgt: number }[] = [];
+    const overlaps = (x: number, y: number, w: number, hgt: number) => placed.some((b) => Math.abs(b.x - x) < (b.w + w) / 2 - 4 && Math.abs(b.y - y) < (b.hgt + hgt) / 2 - 2);
     for (const p of items) {
       seen.add(p.id);
       let pe = this.pins.get(p.id);
@@ -101,12 +109,14 @@ export class WorldUI {
         this.pins.set(p.id, pe);
         this.pinsEl.append(pe.el);
       }
-      const show = p.vis && !document.body.classList.contains('cinematic');
-      pe.el.style.display = show ? '' : 'none';
-      if (!show) continue;
-      const sc = site ? p.scale : Math.max(0.9, Math.min(1.1, p.scale * 1.5));
+      const sc = site ? Math.max(phone ? 0.92 : 0.8, p.scale) : Math.max(0.9, Math.min(1.1, p.scale * 1.5));
       // keep pins inside the free play area (not under bars and panels): clamp to its edge
       const x = Math.max(safe.l, Math.min(safe.r, p.x)), y = Math.max(safe.t, Math.min(safe.b, p.y));
+      const w = (site ? 62 : 150) * sc, hgt = 30 * sc;
+      const show = p.vis && !document.body.classList.contains('cinematic') && !overlaps(x, y - hgt / 2, w, hgt);
+      pe.el.style.display = show ? '' : 'none';
+      if (!show) continue;
+      placed.push({ x, y: y - hgt / 2, w, hgt });
       pe.el.classList.toggle('edge', x !== p.x || y !== p.y);
       pe.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${sc.toFixed(2)})`;
       pe.el.style.zIndex = String(Math.round(sc * 100));

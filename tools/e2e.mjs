@@ -198,8 +198,9 @@ await test('Welt-Steuerung: Atlas, Kinomodus an/aus', async () => {
 // ---------------------------------------------------------------- world system (Phase III)
 await test('Welt: frisches Spiel – Anlage bauen, in der Welt wählen, Betriebsmodus ändert Produktion', async () => {
   await ev(() => window.aeon.loadProfile('fresh'));
-  await page.waitForTimeout(800);
-  await ev(() => { document.querySelectorAll('.modal-back').forEach((m) => m.remove()); window.aeon.game.state.res.energy = window.aeon.game.state.res.energy.add(50); });
+  assert(await intro(page), 'Startkarte nach neuem Spiel fehlt');
+  await ev(() => document.querySelectorAll('.modal-back').forEach((m) => m.remove()));
+  await ev(() => { window.aeon.game.state.res.energy = window.aeon.game.state.res.energy.add(50); });
   await ev(() => window.aeon.app.open('build'));
   await page.locator('.bcard .bbuy .btn.primary:not([disabled])').first().click();
   await ev(() => window.aeon.app.close());
