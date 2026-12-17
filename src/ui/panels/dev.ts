@@ -11,7 +11,7 @@ import { LAYERS, type LayerId } from '../../content/prestige';
 import { PRODUCIBLE, RESOURCES } from '../../content/resources';
 import { TECHS } from '../../content/techs';
 import {
-  buildProfile, exploreWorld, openWorld, completeChallenges, completeProjects, grantArtifacts, grantBuildings, grantPrestige, markTest, modifyResource, PROFILES,
+  buildProfile, startResourceStorm, exploreWorld, openWorld, completeChallenges, completeProjects, grantArtifacts, grantBuildings, grantPrestige, markTest, modifyResource, PROFILES,
   resetSubsystem, scaleAllResources, setEra, unlockAchievements, unlockTechs, type ProfileId, type ResOp, type Subsystem,
 } from '../../dev/tools';
 import { getMods, markDirty } from '../../engine/modifiers';
@@ -36,6 +36,11 @@ type Tab = 'res' | 'unlock' | 'world' | 'play' | 'time' | 'gfx' | 'media' | 'dia
 
 const FX_LABEL: Record<keyof FxToggles, string> = { bloom: 'Bloom', particles: 'Partikel', post: 'Nachbearbeitung', lens: 'Gravitationslinse', shadows: 'Schatten' };
 
+/** running UI stress test (dev/tools startResourceStorm), auto-stops after 60 s */
+let storm: (() => void) | null = null;
+let stormTimer: ReturnType<typeof setTimeout> | null = null;
+function stopStorm(): void { storm?.(); storm = null; if (stormTimer) clearTimeout(stormTimer); stormTimer = null; }
+
 export class DevPanel extends Panel {
   id = 'dev';
   title = 'Entwicklerwerkzeuge';
@@ -51,7 +56,7 @@ export class DevPanel extends Panel {
 
   override visible(): boolean { return false; } // reached via settings only
 
-  override structure(): string { return `${this.tab}|${this.res}|${this.busy}|${this.s.era}|${this.s.meta.isTest}`; }
+  override structure(): string { return `${this.tab}|${this.res}|${this.busy}|${this.s.era}|${this.s.meta.isTest}|${!!storm}`; }
 
   build(): void {
     const s = this.s;
@@ -206,6 +211,12 @@ export class DevPanel extends Panel {
     this.el.append(h('div', { class: 'card' }, h('h3', null, 'Alle Ressourcen'), h('div', { class: 'row wrap', style: 'gap:6px' },
       ...[10, 1000, 1e6, 1e12].map((f) => this.btn(`×${fmt(f)}`, () => void this.act(`Alle Ressourcen ×${f}`, () => scaleAllResources(this.game.state, Big.fromNumber(f))))),
       this.btn('Alle auf 0', () => void this.act('Alle Ressourcen 0', () => { for (const r of PRODUCIBLE) this.game.state.res[r.id] = Big.ZERO; }), 'danger'))));
+    // stress test for layout stability: values jump by up to ±3 orders of magnitude 4× per second
+    this.el.append(h('div', { class: 'card' }, h('h3', null, 'Ressourcen-Sturm'),
+      h('p', { class: 'small' }, 'Lässt alle Bestände 8× pro Sekunde zwischen 0 und 10^150 springen (60 s). Prüft, dass Knöpfe und Anzeigen dabei stillstehen.'),
+      h('div', { class: 'row wrap', style: 'gap:6px' },
+        storm ? this.btn('Sturm beenden', () => { stopStorm(); this.invalidate(); }, 'danger')
+          : this.btn('Sturm starten (60 s)', () => void this.act('Ressourcen-Sturm', () => { stopStorm(); storm = startResourceStorm(() => this.game.state, 120, () => this.game.refreshRates()); stormTimer = setTimeout(() => { stopStorm(); this.invalidate(); }, 60000); })))));
     void s;
   }
 

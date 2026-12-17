@@ -128,8 +128,37 @@ Die Welt ist eine eigene Render-Engine auf Three.js. Sie zeigt den Spielstand, i
 - **Icons und Schrift** (`icons.ts`): eine eigene Linien-Icon-Familie als Inline-SVG für Navigation, Aktionen und alle 35 Ressourcen – keine Emoji. Schriften: Exo 2 und JetBrains Mono (SIL OFL), lokal gebündelt und vom Service Worker vorgehalten.
 - **Berater** (`advisor.ts`): Hinweise werden ausschließlich aus dem aktuellen Zustand berechnet – Engpässe mit wirksamstem Erzeuger (gemessene Leistung je Gebäude aus `rates.bOut` geteilt durch Kosten), volle Lager, schwächste Zeitalteranforderung mit Restzeit, die Technologie, die einen fehlenden Erzeuger freischaltet, bezahlbare Forschung, lohnendes Prestige (Gewinn mindestens Verdopplung, Laufzeit > 10 min), ungenutzte Automatik, bereite Megaprojekte und Fähigkeiten. Jeder Hinweis hat eine Begründung und meist eine direkte Aktion. Abschaltbar.
 - **Filmsequenzen** (`sequences.ts`): Letterbox-Karten mit Buchstaben-Animation, Liste der neuen Möglichkeiten und Kameraflug (`World.playEvolution` / `World.flourish`) für Evolution, Forschungsdurchbruch (Schlüsseltechnologien), vollendetes Megaprojekt, erste Kolonie, Prestige-Ebenen, Reality Reset und erste Infinity. Immer überspringbar (Knopf oder Esc), gedrosselt bei Serien (z. B. Auto-Prestige), Einstellung *Voll / Kurz / Aus* – *Aus* gilt ausnahmslos.
-- **Kinomodus** (Taste C oder Welt-Dock): UI ausgeblendet, Letterbox, Kamera-Autopilot. Vollbild über die Fullscreen-API, wo verfügbar (nicht auf dem iPhone).
+- **Kinomodus** (Taste C oder Welt-Dock „Kino“): UI ausgeblendet, Letterbox, Kamera-Autopilot. Ein „Beenden“-Knopf liegt außerhalb von `#ui` über allem (Safe Area); Tippen weckt ihn, Esc/C/Panel-Tasten beenden, Ziehen pausiert den Autopiloten nur. Beim Verlassen fliegt die Kamera zur vorherigen Ansicht. Vollbild ist davon getrennt (Fullscreen-API, wo verfügbar – nicht auf dem iPhone).
 - **Animierte Werte:** Ressourcenzähler interpolieren zwischen den 5-Hz-UI-Ticks (Bestand + Netto·Δt, an Kapazität geklemmt).
+
+## Phase IV: Navigation, Kampagne, Frontier (0.4)
+
+- **Zahlen und Layout-Stabilität** (`core/bignum.ts` `formatStable`, `ui/dom.ts`, `ui/panel.ts`):
+  - Jede Zahl hat eine feste Form: 3 signifikante Stellen, mitlaufende Nullen, Suffixe bis Dc, danach wissenschaftlich.
+  - Kostenchips werden nur gepatcht (`patchCosts`).
+  - `interacting()` verschiebt strukturelle Neuaufbauten, solange der Finger auf dem Bildschirm ist oder bis 1,2 s nach Scrollen oder Tippen.
+  - Binder (5 Hz) ändern nur Text und Klassen.
+- **Navigation** (`engine/nav.ts`, `ui/navigator.ts`):
+  - Favoriten, Verlauf und gesehene Freischaltungen liegen im Spielstand (`nav`).
+  - `ladder()` liefert die Maßstabsleiter des aktuellen Pfads mit Sperrhinweisen.
+  - `search()` durchsucht Orte (ohne Spoiler über das nächste Zeitalter hinaus) und eigene Anlagen.
+  - Kamera und Navigation sind getrennte Blätter.
+- **Kampagne** (`engine/campaign.ts`, `ui/panels/campaign.ts`):
+  - Missionen sind Daten: Bedingung als Funktion des Spielstands (`goal(s) → {have, need}`), Belohnung, Navigationsziel (`go`).
+  - Ausgewertet wird mit 1 Hz in `app.update`. Die erste Auswertung nach dem Laden ist still: Sie holt erledigte Ziele ohne Belohnung nach.
+  - Belohnungen sind entweder Ressourcensekunden der aktuellen Produktion oder ein einziger Schub `campaign-boost`, der verlängert, aber nie gestapelt wird.
+  - `app.goMission` öffnet Panel oder Ort und hebt das Ziel hervor (`.mhl`, gefunden über `data-bid`, `data-tech` und `data-layer`).
+- **Immersion** (`render/field.ts`, `render/kit.ts`, `render/landmark.ts`):
+  - Der grüne Kanal der Instanzfarbe trägt die Aktivität einer Anlagengruppe (0,4 + 0,6 · Auslastung).
+  - Der Vertex-Shader skaliert damit Drehung und Bewegung; die Farbe zeigt aus, Mangel, Spar- oder Volllast.
+  - Wahrzeichen bauen sich je abgeschlossener Megaprojekt-Stufe aus Segmenten auf. Die laufende Stufe erscheint als Hologramm, skaliert mit dem Baufortschritt.
+- **Frontier Operations** (`engine/frontier.ts`, `ui/panels/frontier.ts`, `ui/battle.ts`, `render/battle.ts`):
+  - **Mechanik ohne Darstellung.** `simulate()` rechnet ein Gefecht deterministisch in 1-s-Schritten: Annäherung bis zur kürzesten Reichweite, Schaden je Typ gesammelt, dann Schild- bzw. Panzerungsabzug, Schildregeneration, Formationen auf ausgeteilten und erlittenen Schaden. Das Ergebnis enthält eine Zeitleiste (`frames`).
+  - **Ablauf.** `launch()` legt den Einsatz mit Seed an, `sim.tick` beendet ihn nach Spielzeit, also auch offline (`finish()`: Überlebende zurück, Beute, Bericht).
+  - **Speichern.** `frames` werden nie gespeichert (`serialize`-Replacer); `restoreOp()` simuliert sie beim Laden aus Seed, Staffeln, Stufen und Formation neu.
+  - **Währung.** Kosten und Beute zählen in Sekunden der am weitesten entwickelten Ressource, die wirklich wächst (`frontierRes`: positives Netto, keine Kapazitätsgrenze). Hauptressourcen, die vollständig weiterverarbeitet werden, wären sonst unbezahlbar.
+  - **Darstellung.** `render/battle.ts` spielt nur die Zeitleiste ab. `Battle3D` hat einen eigenen kleinen WebGL-Renderer (instanzierte Schiffe je Staffel, Strahlen, Geschosse und Raketen je Schadenstyp, Fresnel-Schilde, Explosionen, Drehen per Ziehen); die Welt pausiert so lange. `Battle2D` ist die Canvas-Ansicht für Geräte ohne WebGL2 oder für die 2D-Karte.
+  - **Wiedergabe.** Live folgt der Spielzeit: erst der Anflug, dann das Gefecht in Echtzeit. ×4, ×16 und „Zum Ende“ sind eine Vorschau; die Beute kommt trotzdem erst zum Einsatzende.
 
 ## Audio (`audio/engine.ts`)
 
@@ -145,4 +174,6 @@ Vollständig prozedural mit Web Audio – es werden keine Audiodateien verwendet
 - **Neues Gebäude:** einen Eintrag in `content/buildings.ts` anlegen (Zeitalter, Stufe `t`, Kosten- und Ertragsgewichte, ggf. `requires`). Kosten, Ertrag, Freischalt-Tech, drei Verfeinerungs-Techs und Meilenstein-Erfolge werden generiert.
 - **Neue Ressource:** in `content/resources.ts` mit passendem `lv` anlegen. Der Integritätstest prüft, dass jede Ressource produziert und genutzt wird.
 - **Neue Prestige-Upgrades, Herausforderungen oder Ereignisse:** als Daten mit Effekt-Objekten anlegen. Neue Effektarten werden in `content/effects.ts` und `engine/modifiers.ts` ergänzt.
-- **Neue Inhalte im Save:** `SAVE_VERSION` erhöhen und einen Migrationsschritt in `save/serialize.ts` ergänzen.
+- **Neue Inhalte im Save:** `SAVE_VERSION` erhöhen (aktuell 6) und einen Migrationsschritt in `save/serialize.ts` ergänzen.
+- **Neue Mission:** Eintrag in `CHAPTERS` (`engine/campaign.ts`) mit Bedingung, Navigationsziel und Belohnung; der Inhaltstest prüft eindeutige IDs und auswertbare Bedingungen.
+- **Neue Schiffsbauteile:** Einträge in `CHASSIS`/`WEAPONS`/`DEFENSES` und `ABSORB` (`engine/frontier.ts`); die Unit-Tests prüfen Determinismus und Konter.

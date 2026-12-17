@@ -4,6 +4,14 @@
 
 AEON ist ein kosmisches Incremental-Game. Es beginnt mit einem einzelnen Energiefunken und führt über zwölf Zeitalter bis jenseits der Unendlichkeit. Das Spiel läuft vollständig im Browser, ist als PWA offline spielbar und kommt ohne Werbung, Mikrotransaktionen oder Energiesperren aus.
 
+**Version 0.4 „Kommando“:**
+- Stabile Oberfläche: Knöpfe bewegen sich auch bei rasenden Zahlen nicht mehr.
+- Ein Kinomodus, der sich immer verlassen lässt.
+- Navigation mit Zur Basis, Favoriten, Verlauf, Suche und Neu-Freischaltungen.
+- Eine Kampagne mit 15 Kapiteln, deren Missionen direkt zum richtigen Bedienelement führen.
+- Sichtbarer Betriebszustand aller Anlagen und wachsende Wahrzeichen der Megaprojekte.
+- Neu und optional: **Frontier Operations**. Eigene Schiffe aus Bauteilen kämpfen in einer 3D-Gefechtsansicht um Grenzsektoren. Das Gefecht wird deterministisch simuliert; Kosten und Beute bemessen sich an der eigenen Produktion.
+
 **Version 0.3 „Lebendige Welt“:** Die Welt ist jetzt die Spielfläche. Jede Anlage steht an einem Ort; Standorte, Regionen, Kontinente, Planeten, Sternsysteme, Galaxien, Universen und das Multiversum werden nacheinander erkundet, erschlossen und schließlich von Verwaltungen selbständig geführt. Anlagen lassen sich in der Welt antippen und steuern (Modus, Modernisierung, Priorität, Umsiedeln …) – mit echter Wirkung auf die Simulation. Ohne WebGL2 übernimmt eine 2D-Karte.
 
 Version 0.2 „Cinematic Evolution“ brachte die eigene 3D-Engine mit zwölf Welten, Filmsequenzen, Kinomodus, Berater und dynamischer Musik.
@@ -52,14 +60,19 @@ Für die E2E-Tests muss Playwright mit Chromium verfügbar sein. `tools/pw.mjs` 
 | Automatisierung | Autokäufer (smart, Reserve, Zielschutz), Auto-Forschung, Auto-Zeitalter, Auto-Prestige und ein visueller Regel-Editor (WENN … UND/ODER … DANN … BIS Reserve) |
 | Welt | 52 Orte auf 8 Maßstabsebenen, Lagerstätten, Infrastruktur, Spezialisierung, Modernisierung, Verwaltung je Ebene; 3D-Ansicht je Maßstab und 2D-Karte als Ausweichdarstellung |
 | 3D-Engine | 12 Ära-Szenen, 46 prozedurale Bauwerkstypen mit beweglichen Teilen, Instancing + LOD, Megaprojekte sichtbar, 6 Qualitätspresets |
+| Kampagne | 15 Kapitel × 3 Hauptmissionen + Nebenmissionen, 5 Langzeitziele, 4 wiederholbare Aufgaben; überspringbar, ausblendbar |
+| Frontier Operations | optionaler PvE-Modus ab Zeitalter 5: 3 Rümpfe × 3 Waffen × 3 Verteidigungen, 3 Formationen, endlose Sektoren, Gefechte (2–10 min) und Expeditionen (10–60 min), Bauteilstufen Mk I–IV, 3D-Gefechtsansicht |
 | Inszenierung | Filmsequenzen (Evolution, Durchbruch, Megaprojekt, Kolonie, Prestige, Reality, Infinity), Kinomodus, Klanglandschaft je Zeitalter, dynamische Musik |
 
 ## Bedienung in Kürze
 
 - **Bauen:** Kaufmengen ×1/10/100/1000/MAX/eigene Zahl. Jede Karte zeigt Ertrag, Effizienz und Engpässe und hat einen Pause-Schalter.
 - **Impuls:** Der runde Knopf (Telefon: unten rechts im Daumenbereich, Leertaste am Desktop) erzeugt aktive Produktion. Fähigkeiten (Overdrive, Erkenntnisschub, Zeitsprung) haben Abklingzeiten.
-- **Welt:** Ziehen dreht, zwei Finger oder Mausrad zoomen. Die Schilder über den Anlagen öffnen deren Detailansicht (Leistung, Faktoren, Modus, Modernisierung, Priorität, Umsiedeln). Die Ortsleiste oben führt eine Ebene hinauf (auch: weit herauszoomen), Marker auf Karten führen hinein; „Verwalten“ öffnet das Gebietspanel (Erkunden, Erschließen, Infrastruktur, Spezialisierung, Verwaltung). Das Welt-Dock enthält den Atlas aller bekannten Orte, Kamerapresets, den Kinomodus (Taste C) und Vollbild.
+- **Welt:** Ziehen dreht, zwei Finger oder Mausrad zoomen. Die Schilder über den Anlagen öffnen deren Detailansicht (Leistung, Faktoren, Modus, Modernisierung, Priorität, Umsiedeln). Die Ortsleiste oben führt eine Ebene hinauf (auch: weit herauszoomen), Marker auf Karten führen hinein; „Verwalten“ öffnet das Gebietspanel (Erkunden, Erschließen, Infrastruktur, Spezialisierung, Verwaltung). Das Welt-Dock enthält „Karte“ (Navigation), „Kamera“ (Ansichten, Fokus, Vollbild) und „Kino“ (Taste C; verlassen über „Beenden“, Esc oder erneut C).
 - **Weltdarstellung:** *Einstellungen → Weltdarstellung* schaltet zwischen 3D und 2D-Karte. Ohne WebGL2 oder bei wiederholten Grafikfehlern wechselt das Spiel selbst auf die 2D-Karte.
+- **Kampagne:** Das Band oben zeigt die aktuelle Mission mit Fortschritt; Antippen führt direkt zum passenden Menü oder Ort und hebt das Bedienelement hervor. „Mehr → Kampagne“ zeigt alle Missionen, Langzeitziele und wiederholbaren Aufgaben, mit Überspringen und Ausblenden.
+- **Navigation:** Welt-Dock „Karte“: Zur Basis, Ebene hinauf, Merken, Zuletzt besucht, Suche (Orte und eigene Anlagen), Neu freigeschaltet, Maßstabsleiter, Baum. „Kamera“: Ansichten, Fokus, Kino, Vollbild. Die Ortsleiste oben hat klickbare Pfadglieder.
+- **Frontier Operations** (ab Zeitalter 5, „Mehr → Frontier“): Schiffe bauen, Formation wählen, Sektor wählen (Siegchance wird angezeigt, riskante Gefechte fragen nach), Gefecht oder Expedition starten. „Gefecht ansehen“ öffnet die 3D-Ansicht (Pause, ×1/×4/×16, Live, Zum Ende, Schließen oder Esc). Eine Niederlage kostet nur Schiffe.
 - **Berater:** Das Band oben zeigt den wichtigsten Hinweis aus deinem Spielstand (Engpass, volles Lager, nächstes Ziel mit Restzeit, lohnende Forschung, Prestige …). Antippen zeigt alle Hinweise mit Begründung und direkter Aktion (Taste A).
 - **Prestige:** Jede Ebene zeigt vor dem Zurücksetzen, was verloren geht und was bleibt. Vor jedem Prestige wird automatisch ein Wiederherstellungspunkt angelegt.
 - **Einstellungen:** Notation (kompakt, wissenschaftlich, Ingenieur, Buchstaben), Grafikqualität (Auto, Eco … Kino), Auflösung, FPS-Limit, Energiesparmodus, Filmsequenzen (Voll/Kurz/Aus), Berater, Lautstärkeregler, Spielstände, Export/Import.

@@ -2,6 +2,7 @@
  * Headless player bots for balancing and for generating dev test profiles.
  * Bots act only through the same public engine functions as the UI.
  */
+import { REPEATS, canClaimRepeat, claimRepeat, evaluateCampaign } from '../engine/campaign';
 import { Big } from '../core/bignum';
 import { Rng } from '../core/rng';
 import { BUILDINGS } from '../content/buildings';
@@ -288,6 +289,9 @@ function spendPrestige(s: GameState, layer: LayerId): void {
 }
 
 /** Run a bot for `seconds` of game time. dt grows for long runs to keep it fast. */
+/** balancing comparison: let the bot play the campaign too (rewards, repeatable tasks) */
+export const BOT_OPTS = { campaign: false };
+
 export function runBot(s: GameState, p: BotProfile, seconds: number, seed = 1, onProgress?: (f: number) => void): BotStats {
   const rng = new Rng(seed);
   const st = newStats();
@@ -313,6 +317,10 @@ export function runBot(s: GameState, p: BotProfile, seconds: number, seed = 1, o
     tick(s, dt);
     if (s.time.played >= nextDecision) {
       botAct(s, p, rng, st);
+      if (BOT_OPTS.campaign) {
+        evaluateCampaign(s);
+        for (const r of REPEATS) if (canClaimRepeat(s, r)) claimRepeat(s, r.id);
+      }
       nextDecision = s.time.played + Math.max(p.decisionEvery, dt);
     }
     if (onProgress && elapsed - lastReport > seconds / 50) { lastReport = elapsed; onProgress(elapsed / seconds); }

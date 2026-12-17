@@ -386,7 +386,8 @@ export function restoreOp(f: FrontierState, raw: Record<string, any>, saveSeed?:
 export function rewardSeconds(s: GameState, op: Operation): number {
   const first = op.kind === 'battle' && op.sector > s.frontier.cleared;
   if (op.kind === 'expedition') return Math.round((op.end - op.start) * 0.12 * (1 + 0.1 * op.sector));
-  return first ? 600 + 60 * op.sector : 120 + 12 * op.sector;
+  // first clear: a one-off ~10 min of income; repeats ≈ half the income of the time spent (≥ 2 min per battle)
+  return first ? 600 + 60 * op.sector : 60 + 6 * op.sector;
 }
 
 /** finish the running operation (time up, or skipped by the player) */

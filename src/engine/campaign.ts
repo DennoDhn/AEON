@@ -77,8 +77,15 @@ const past = (era: number, g: MissionDef['goal']) => (s: GameState): Progress =>
   const p = g(s);
   return s.stats.maxEra > era ? { ...p, have: p.need } : p;
 };
-const R = (sec: number, min = 10, r: string = 'main'): Reward => ({ k: 'res', res: r, sec, min });
-const B = (v: number, sec: number): Reward => ({ k: 'boost', v, sec });
+/**
+ * Reward strength, calibrated with the balancing bot (campaign on vs. off):
+ * rewards compound early (resources are reinvested at once), so boosts only
+ * keep 20 % of their nominal excess (×2 → ×1.2) and resource rewards pay 25 %
+ * of the nominal seconds. See docs/BALANCING.md (Phase IV).
+ */
+export const REWARD_SCALE = { boost: 0.2, sec: 0.25 };
+const R = (sec: number, min = 10, r: string = 'main'): Reward => ({ k: 'res', res: r, sec: Math.round(sec * REWARD_SCALE.sec), min });
+const B = (v: number, sec: number): Reward => ({ k: 'boost', v: Math.round((1 + (v - 1) * REWARD_SCALE.boost) * 100) / 100, sec });
 const M = (id: string, title: string, text: string, goal: MissionDef['goal'], go: Target | undefined, reward: Reward): MissionDef => ({ id, title, text, goal, go, reward });
 
 const toPanel = (panel: string, sel?: string): Target => ({ panel, sel });
@@ -249,7 +256,7 @@ export function repeatNeed(r: RepeatDef, reps: number): number { return Math.rou
 // ---------------------------------------------------------------- rewards
 
 export function rewardText(s: GameState, r: Reward): string {
-  if (r.k === 'boost') return r.sec > 0 ? `Produktion ×${r.v} für ${Math.round(r.sec / 60) >= 1 ? `${Math.round(r.sec / 60)} min` : `${r.sec} s`}` : '';
+  if (r.k === 'boost') return r.sec > 0 ? `Produktion ×${String(r.v).replace('.', ',')} für ${Math.round(r.sec / 60) >= 1 ? `${Math.round(r.sec / 60)} min` : `${r.sec} s`}` : '';
   const id = r.res === 'main' ? mainResource(s.era) : r.res;
   const name = RES_BY_ID[id]?.name ?? id;
   return r.sec > 0 ? `${name} für ${r.sec >= 60 ? `${Math.round(r.sec / 60)} min` : `${r.sec} s`} Produktion` : `${name} +${r.min}`;

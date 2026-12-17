@@ -86,6 +86,19 @@ describe('frontier operations', () => {
     expect(s.frontier.cleared).toBe(11);
     expect(s.frontier.losses).toBe(1);
   });
+  it('repeating a cleared sector pays at most ~half the income of the time spent', () => {
+    const s = adv();
+    s.res[frontierRes(s).res] = secondsOf(s, 3600).amt;
+    buildUnits(s, 'd_lance', 10);
+    buildUnits(s, 'd_warden', 6);
+    s.frontier.cleared = 3;
+    for (const n of [1, 2, 3]) {
+      s.frontier.units = { d_lance: 10, d_warden: 6 };
+      const op = launch(s, 'battle', n)!;
+      expect(rewardSeconds(s, op) / (op.end - op.start)).toBeLessThanOrEqual(0.66);
+      finish(s);
+    }
+  });
   it('expeditions run for the chosen time and pay little per minute', () => {
     const s = adv();
     s.res[frontierRes(s).res] = secondsOf(s, 3600).amt;

@@ -1,8 +1,45 @@
 # Projektstatus
 
-Ehrlicher Stand dieser Version (0.3.0 – „Lebendige Welt“). „Fertig“ heißt: implementiert, im Spiel erreichbar und durch Unit-, E2E- oder Simulatortests abgedeckt.
+Ehrlicher Stand dieser Version (0.4.0 – „Kommando“). „Fertig“ heißt: implementiert, im Spiel erreichbar und durch Unit-, E2E- oder Simulatortests abgedeckt.
 
 ## Fertig
+
+**Phase IV – Stabilität, Navigation, Kampagne, Immersion, Frontier (neu in 0.4)**
+- **Spielertest und Befunde:** [USABILITY.md](USABILITY.md) listet zwölf Befunde aus einem Durchlauf mit echten Taps; alle sind behoben und nachgeprüft.
+- **UI-Stabilität:**
+  - Zahlen haben eine feste Form (3 signifikante Stellen, Tabellenziffern), Kostenchips werden gepatcht, Kaufknöpfe haben feste Spalten.
+  - Unter dem Finger wird nichts umgebaut.
+  - Der Regressionstest misst Knopfpositionen während eines Ressourcen-Sturms (0 bis 10¹⁵⁰) auf Telefon und Desktop: 0 px.
+- **Kinomodus:** Der „Beenden“-Knopf liegt immer obenauf (Safe Area, 44 px). Esc, C, Tippen, Panel-Tasten und Atlas beenden den Modus; danach fliegt die Kamera zurück. Getestet in 3D, in der 2D-Karte, im Vollbild und während Sequenzen.
+- **Navigation:**
+  - Navigationsblatt mit Zur Basis, Ebene hinauf, Merken (Favoriten), Zuletzt besucht, Suche über Orte und eigene Anlagen, „Neu freigeschaltet“ mit Abzeichen, Maßstabsleiter mit Sperrhinweisen und aufklappbarem Baum.
+  - Die Kamera hat ein eigenes Blatt.
+  - Das Welt-Dock ist beschriftet; die Ortsleiste hat klickbare Pfadglieder.
+- **Kampagne:**
+  - 15 Kapitel („Der erste Funke“ … „Beyond Infinity“) mit je 3 Hauptmissionen und Nebenmissionen.
+  - Die Bedingungen werden aus dem echten Spielstand gemessen.
+  - Belohnungen: Ressourcensekunden oder ein einzelner, nicht stapelbarer Schub (höchstens ×3).
+  - „Los“ öffnet das zuständige Menü und hebt das Bedienelement hervor.
+  - Dazu 5 Langzeitziele und 4 wiederholbare Aufgaben.
+  - Überspringen, Ausblenden und Wiederöffnen sind möglich. Fortgeschrittene Spielstände holen erledigte Ziele still nach.
+- **Immersion:**
+  - Der Betriebszustand jeder Anlagengruppe ist in der Welt sichtbar (aus, Mangel, Sparbetrieb, Volllast) – Farbe, Leuchten und Animationstempo kommen aus der Simulation.
+  - Fünf Megaprojekte haben ein Wahrzeichen in der Welt: je Stufe ein Bauteil, die laufende Stufe als Hologramm, das mit dem Baufortschritt wächst.
+  - „In der Welt ansehen“ fliegt zur Nahansicht.
+- **Frontier Operations** (optional, ab Zeitalter 5, „Mehr → Frontier“):
+  - Schiffe aus Rumpf, Waffe und Verteidigung; Konter Energie/kinetisch/explosiv gegen Schild/Panzerung/Punktverteidigung; drei Formationen.
+  - Deterministische Gefechtssimulation, prozedurale Sektoren mit steigender Bedrohung.
+  - Gefechte dauern 2–10 min, Expeditionen 10/30/60 min.
+  - Bauteilstufen Mk I–IV; Siegchance und Warnung vor riskanten Gefechten.
+  - Eine Niederlage kostet nur Schiffe.
+  - Kosten und Beute werden in Sekunden des eigenen Nettoeinkommens gemessen, ohne Multiplikatoren.
+  - 3D-Gefechtsansicht mit eigenem Renderer (Welt pausiert), 2D-Ersatz.
+  - Einsätze laufen offline weiter und überstehen das Neuladen. Die Zeitleiste wird nicht gespeichert, sondern neu simuliert.
+- **Entwicklerwerkzeuge:**
+  - Neuer Tab „Kampagne & Frontier“: Mission erledigen, Kapitel springen, Kampagne zurücksetzen, Hangar füllen, Einsatz beenden, Sektoren und Bauteilstufen setzen, Frontier zurücksetzen, Sektorvorschau.
+  - „Ressourcen-Sturm“ im Ressourcen-Tab.
+- **Spielstand v6** mit Migration (Navigation, Kampagne, Frontier).
+
 
 **Welt als Spielfläche (Phase III, neu)** – Details: [ARCHITEKTUR.md](ARCHITEKTUR.md#welt-als-spielfläche-contentatlasts-engineworldts--seit-03)
 - Atlas aus 52 Orten auf 8 Maßstabsebenen (28 Standorte, 7 Regionen, 2 Kontinente, 2 Planeten, 6 Sternsysteme, 2 Galaxien, 4 Universen, Multiversum). Das Spiel beginnt an einer einzigen Basis; höhere Ebenen werden erst mit dem Fortschritt sichtbar.
@@ -71,12 +108,21 @@ Ehrlicher Stand dieser Version (0.3.0 – „Lebendige Welt“). „Fertig“ he
 
 ## Offen / bewusst nicht umgesetzt
 
+- **Phase IV, Punkt 6 (allgemeines High-End-Modell-Upgrade):** nur teilweise umgesetzt.
+  - Umgesetzt: sichtbarer Betriebszustand aller Anlagen und fünf neue Wahrzeichen.
+  - Nicht umgesetzt: Die 46 Bauwerksmodelle selbst wurden in Phase IV **nicht** neu modelliert; sie stammen aus Phase II.
+  - Kein PBR-Texturpaket.
+- **Frontier Operations** ist ein vertikaler Ausschnitt:
+  - Umfang: 3 Rümpfe, 3 Waffen, 3 Verteidigungen, 3 Formationen, Gefecht und Expedition, endlose Sektoren.
+  - Nicht vorhanden: Flottenaufteilung in mehrere gleichzeitige Einsätze, Bosse, eigene Missionsketten, Wiedergabe älterer Berichte.
+  - Die Kampfwerte sind per Simulator abgestimmt (keine Bauart gewinnt mehr als 21 von 27 Paarungen bei gleichen Kosten), nicht mit Spielern.
+
 - **Welt-Inhalt:** 52 handgesetzte Orte. Es gibt keine prozedural erzeugten weiteren Standorte; ab einer gewissen Größe wachsen vorhandene Standorte durch Verdichtung statt durch neue Orte. Die 3D-Kartenebenen sind stilisiert (Marker, Verbindungen, Transportströme), keine frei begehbaren Planetenoberflächen.
 - **Sprache:** Die Oberfläche gibt es nur auf Deutsch. Texte liegen in den Inhaltsdateien; ein i18n-Layer fehlt.
 - **Cloud-Speicher und Konten:** Es gibt keine. Spielstände sind nur lokal und lassen sich per Export übertragen.
 - **Post-Infinity:** Nach Infinity beginnt der Zyklus von vorn mit stärkeren IP-Upgrades. Eine weitere Ebene mit eigenen Mechaniken (z. B. „Eternity“) gibt es nicht.
 - **Barrierefreiheit:** Es gibt „Bewegung reduzieren“, Tastaturbedienung der Buttons und ARIA-Grundlagen. Ein vollständiger Screenreader-Durchgang wurde nicht gemacht.
-- **Keine Tests auf echten Geräten.** In der Entwicklungsumgebung standen weder iPhone/iPad noch Android-Geräte noch eine Desktop-GPU zur Verfügung. Alle Grafik- und Leistungsprüfungen liefen in headless Chromium mit SwiftShader (Software-Rasterizer) und emulierten Viewports (390×844, 844×390, 1024×768, 1600×900). Hardwareunabhängige Werte (Draw Calls ≤ 135, Dreiecke ≤ 0,58 Mio. bei *Cinematic*, ≤ 0,27 Mio. bei *Medium*) sind gemessen; das 60-FPS-Ziel auf echten Telefonen ist **nicht** verifiziert. Ebenso wurden Safe Areas, Touch-Gesten, Vollbild und Audio nicht auf echter Hardware geprüft. Für 0.3 gilt dasselbe: Die gemeldeten Probleme „nur Planetenansicht / kein 3D“ konnten nicht auf den betroffenen Geräten nachgestellt werden. Die Ursachen sind aus Code und Browser-Simulation abgeleitet; dass die 2D-Karte auf genau diesen Geräten einspringt, ist plausibel, aber **nicht auf echter Hardware bestätigt**. Ebenfalls nur emuliert: Touch-Bedienung der Weltschilder (Playwright `hasTouch`).
+- **Keine Tests auf echten Geräten.** In der Entwicklungsumgebung standen weder iPhone/iPad noch Android-Geräte noch eine Desktop-GPU zur Verfügung. Alle Grafik- und Leistungsprüfungen liefen in headless Chromium mit SwiftShader (Software-Rasterizer) und emulierten Viewports (390×844, 844×390, 1024×768, 1600×900). Hardwareunabhängige Werte (Draw Calls ≤ 135, Dreiecke ≤ 0,58 Mio. bei *Cinematic*, ≤ 0,27 Mio. bei *Medium*) sind gemessen; das 60-FPS-Ziel auf echten Telefonen ist **nicht** verifiziert. Ebenso wurden Safe Areas, Touch-Gesten, Vollbild und Audio nicht auf echter Hardware geprüft. Für 0.3 und 0.4 gilt dasselbe – die Phase-IV-Prüfungen (Kinomodus-Ausstieg, Navigation, Kampagne, Gefechtsansicht) liefen mit emuliertem Touch auf einem 390 × 844-Viewport, nicht auf echten Telefonen: Die gemeldeten Probleme „nur Planetenansicht / kein 3D“ konnten nicht auf den betroffenen Geräten nachgestellt werden. Die Ursachen sind aus Code und Browser-Simulation abgeleitet; dass die 2D-Karte auf genau diesen Geräten einspringt, ist plausibel, aber **nicht auf echter Hardware bestätigt**. Ebenfalls nur emuliert: Touch-Bedienung der Weltschilder (Playwright `hasTouch`).
 - **Audio:** Die Musik ist algorithmisch und nutzt keine Samples. Sie wurde in dieser Umgebung nicht abgehört (kein Audioausgang); geprüft sind nur Fehlerfreiheit und Ablauf.
 
 ## Bekannte Einschränkungen

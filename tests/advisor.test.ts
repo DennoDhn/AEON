@@ -18,6 +18,13 @@ describe('advisor (state-based hints)', () => {
     expect(BUILDINGS.find((b) => b.id === bid)).toBeTruthy();
   });
 
+  it('goal title names the next era by number in German (no English era name)', () => {
+    const s = createState();
+    const goal = advise(s, computeRates(s, 1)).find((h) => h.id === 'goal')!;
+    expect(goal.title.startsWith('Ziel Zeitalter 2:')).toBe(true);
+    expect(goal.title).not.toMatch(/Industrial|Awakening/);
+  });
+
   it('full storage is reported only when the stock is really at capacity', () => {
     const s = createState();
     s.buildings.spark_cell = 5;

@@ -126,8 +126,39 @@ Die Welt bringt neue Multiplikatoren (Lagerstätten, Spezialisierung, Modernisie
 
 Der Bot spielt die Welt wie ein aufmerksamer Spieler (`balance/bot.ts`: Erkunden/Erschließen, Fläche, Modernisierung, Infrastruktur, Spezialisierung; der Zufalls-Bot ohne Spezialisierung).
 
+### Phase IV: Kampagne und Frontier (0.4)
+
+Die Kampagne zahlt Belohnungen aus, Frontier Operations zahlen Beute. Vorgabe war wieder, die bisherige Kurve zu bewahren.
+
+**Kampagne.** Der Bot kann die Kampagne mitspielen (`BOT_OPTS.campaign`: Missionen werten, wiederholbare Aufgaben sofort abholen). Das ist eine Obergrenze, denn ein Mensch holt langsamer ab. Gemessen wurde, wann das höchste Zeitalter erstmals erreicht wird, im 2-Minuten-Raster, Kampagne aus gegen an:
+
+| Lauf | aus | erste Belohnungen (Schub ×2, volle Sekunden) | 0.4 final (Schub 20 %, Sekunden 25 %) |
+|---|---|---|---|
+| active Seed 1: Z3 / Z4 / Z5 | 14 / 68 / 132 min | 8 / 34 / 104 min | **12 / 66 / 130 min** |
+| active Seed 2: Z3 / Z4 / Z5 | 14 / 70 / 144 min | – | **12 / 68 / 138 min** |
+| casual Seed 1*: Z4 / Z5 / Z6 | 52 / 94 / 544 min | – | **44 / 90 / 512 min** |
+
+\* Durch das 2-Minuten-Raster ist der casual-Bot hier dauernd anwesend und hat keine Abwesenheiten; es ist also kein echtes casual-Profil, sondern ein langsam entscheidender Dauerspieler.
+
+- **Die ersten Belohnungen** halbierten die Zeit bis Zeitalter 4. Schübe und Ressourcen werden im Frühspiel sofort reinvestiert und verzinsen sich.
+- **Jetzt** gilt `REWARD_SCALE` in `engine/campaign.ts`:
+  - Ein Schub behält 20 % seines Überschusses (×2 wird ×1,2). Es gibt nur einen Schub gleichzeitig; er wird verlängert, nie gestapelt.
+  - Ressourcenbelohnungen zahlen 25 % der nominalen Produktionssekunden.
+- **Ergebnis:** Zeitalter 4 und 5 sind 1–6 % schneller, Zeitalter 3 um eine Rasterstufe (2 min).
+  - Ausreißer: casual Z4 −15 %. Danach schrumpft der Abstand wieder (Z5 −4 %, Z6 −6 %).
+  - Im 24-h-Lauf des active-Bots (Kampagne an, erste Belohnungsstärke) war das erreichte Endzeitalter nicht höher (10 gegenüber 11 ohne).
+
+**Frontier Operations** sind optional und ändern das Balancing der Wirtschaft nicht:
+- **Bemessung:** Kosten und Beute zählen in Sekunden des Nettoeinkommens der am weitesten entwickelten wachsenden Ressource.
+- **Erstsicherung** eines Sektors: einmalig etwa 10–11 min Einkommen, plus Bauteilstufe alle 3 Sektoren (nur für Frontier).
+- **Wiederholte Gefechte:** 60 + 6·n Sekunden je Einsatz von mindestens 2 Minuten, also höchstens etwa das halbe Einkommen der eingesetzten Zeit (Unit-Test). Dazu kommen Schiffsverluste.
+- **Expeditionen:** 12 % der Laufzeit × (1 + 0,1·n).
+- Es gibt keine dauerhaften Multiplikatoren.
+- **Kampfwerte** sind mit einem Paarungs-Simulator abgestimmt: alle 27 Bauarten gegeneinander, gleiche Kosten. Vorher gewannen Railgun- und Panzer-Bauarten fast alles, Laser nichts. Jetzt gewinnt die beste Bauart 21 von 27 Paarungen, die schwächste 7. Die Konter sind per Unit-Test abgesichert.
+
 ### Stellschrauben bei weiterem Tuning
 
 - Tempo im Spätspiel: `PASSIVE_EXP` (`engine/economy.ts`), `CROSS_LAYER_GAIN`, `IP_GAIN` und `UPGRADE_SQ` (`engine/prestige.ts`).
 - Länge einzelner Zeitalter: die Skalen in `content/eras.ts`. `lv` der Ressourcen dieses Zeitalters mitverschieben!
 - Frühes Tempo: `ECON.basePayback` und `eraPayback`.
+- Kampagne: `REWARD_SCALE` (`engine/campaign.ts`). Frontier: `rewardSeconds`, `unitCost`, Sektorbudget in `sector()` (`engine/frontier.ts`).
