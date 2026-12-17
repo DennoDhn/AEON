@@ -140,6 +140,7 @@ export class SettingsPanel extends Panel {
     const rec = await st.getSlot(id);
     if (rec) await st.addBackup({ slot: id, data: rec.data, savedAt: Date.now(), reason: 'Vor dem Löschen' });
     await st.deleteSlot(id);
+    try { localStorage.removeItem(`aeon.rescue.${id}`); } catch { /* ignore */ }
     void this.reload();
   }
 

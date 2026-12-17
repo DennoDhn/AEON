@@ -81,10 +81,9 @@ export class Game {
     await this.loadSlot(lastSlot, true);
     this.start();
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) void this.save('hidden');
-      else void this.catchUp();
+      if (document.hidden) { this.rescue(); void this.save('hidden'); } else void this.catchUp();
     });
-    window.addEventListener('pagehide', () => void this.save('pagehide'));
+    window.addEventListener('pagehide', () => { this.rescue(); void this.save('pagehide'); });
   }
 
   start(): void {
@@ -230,12 +229,26 @@ export class Game {
       this.diag.lastSaveAt = Date.now();
       this.lastSaveTick = Date.now();
       localStorageSafeSet('aeon.lastSlot', this.slot);
+      try { localStorage.removeItem(RESCUE + this.slot); } catch { /* ignore */ }
       if (reason === 'manual') this.toast('Spielstand gespeichert', 'good');
       this.emit({ type: 'saved', at: Date.now() });
     } catch (e) {
       this.error(e);
       if (reason === 'manual') this.toast('Speichern fehlgeschlagen', 'bad');
     }
+  }
+
+  /**
+   * Synchronous rescue copy for the moment the page goes away: an IndexedDB
+   * write started in pagehide is often cut off by the browser, which lost up
+   * to 30 s of progress on reload or close. Kept per slot (the test slot never
+   * touches the main save) and removed by the next regular save.
+   */
+  rescue(): void {
+    try {
+      const data = serialize(this.state);
+      if (data.length < 3_000_000) localStorage.setItem(RESCUE + this.slot, JSON.stringify({ at: Date.now(), data }));
+    } catch { /* storage full or unavailable: the regular save still runs */ }
   }
 
   /** Create a restore point (also used automatically before risky actions). */
@@ -249,8 +262,14 @@ export class Game {
 
   async loadSlot(slot: SlotId, applyOffline: boolean): Promise<boolean> {
     const st = await storage();
-    const rec = await st.getSlot(slot);
+    let rec = await st.getSlot(slot);
     this.slot = slot;
+    // a rescue copy newer than the stored slot wins (page closed before IndexedDB finished)
+    try {
+      const raw = localStorage.getItem(RESCUE + slot);
+      const r = raw ? (JSON.parse(raw) as { at: number; data: string }) : null;
+      if (r && typeof r.data === 'string' && r.at > (rec?.savedAt ?? 0)) rec = { ...(rec ?? { slot, isTest: slot === 'test', era: 1, played: 0, name: '' }), data: r.data, savedAt: r.at };
+    } catch { /* ignore a broken rescue copy */ }
     if (!rec) {
       this.state = createState();
       if (slot === 'test') { this.state.meta.isTest = true; this.state.meta.testReason = 'Testslot'; }
@@ -309,6 +328,8 @@ export class Game {
     }
   }
 }
+
+const RESCUE = 'aeon.rescue.';
 
 function localStorageSafeGet(k: string): string | null {
   try { return localStorage.getItem(k); } catch { return null; }

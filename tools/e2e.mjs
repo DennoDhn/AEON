@@ -820,6 +820,25 @@ await test('Kontext-Hauptaktion (Telefon): frischer Spielstand, Impulse tippen, 
   await ctx6.close();
 });
 
+await test('Neuladen direkt nach einer Aktion (ohne Speichern) verliert nichts', async () => {
+  const c7 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p7 = await c7.newPage();
+  p7.on('pageerror', (e) => errors.push(e.message));
+  await p7.goto(BASE);
+  await p7.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await intro(p7);
+  await p7.waitForTimeout(31000); // the first autosave has run; the next one is 30 s away
+  for (let i = 0; i < 30 && !(await p7.locator('.pb-act.ok[data-verb=build]').count()); i++) { await p7.locator('.pulse').first().tap(); await p7.waitForTimeout(120); }
+  await p7.locator('.pb-act.ok').tap();
+  await p7.waitForTimeout(300);
+  const before = await p7.evaluate(() => ({ b: Object.values(window.aeon.game.state.buildings).reduce((a, n) => a + n, 0), test: window.aeon.game.state.meta.isTest }));
+  await p7.reload();
+  await p7.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  const after = await p7.evaluate(() => Object.values(window.aeon.game.state.buildings).reduce((a, n) => a + n, 0));
+  assert(before.b >= 1 && after === before.b && !before.test, `vor ${JSON.stringify(before)}, nach dem Neuladen ${after}`);
+  await c7.close();
+});
+
 await test('Ansicht (Telefon): Einsteiger blendet Expertenbereiche aus, Experte zeigt sie, Produktionsketten öffnen', async () => {
   const ctx5 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const p5 = await ctx5.newPage();
