@@ -110,7 +110,7 @@ export class BuildPanel extends Panel {
     const meta = h('div', { class: 'bmeta' }, h('span', { class: 'pill' }, kindLbl), det);
     if (b.kind === 'converter') meta.append(h('span', { class: 'pill' }, 'verbraucht: ', ...Object.keys(b.cons).map((r) => h('span', { class: 'cg', title: resName(r), style: `color:${RES_BY_ID[r]?.color}` }, resGlyph(r, 12)))));
     const right = h('div', { class: 'bbuy' }, costEl, buyBtn);
-    const card = h('div', { class: `card bcard${unlocked ? '' : ' locked'}` },
+    const card = h('div', { class: `card bcard${unlocked ? '' : ' locked'}`, 'data-bid': b.id },
       h('div', { class: 'bmain' }, h('div', { class: 'bname' }, countEl, h('h3', null, b.name)), h('p', { class: 'bdesc' }, b.desc), outEl, effEl),
       right, meta, h('div', { class: 'ms' }, msBar, msTxt));
     if (!unlocked && b.requires) card.append(h('p', { class: 'small warn', style: 'grid-column:1/-1' }, `Benötigt Forschung: ${TECH_BY_ID[b.requires]?.name ?? b.requires}`));

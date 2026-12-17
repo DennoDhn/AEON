@@ -5,7 +5,7 @@ import { LAYERS } from '../content/prestige';
 import { RESOURCES } from '../content/resources';
 import { createWorld, type WorldState } from './world';
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export type CondOp = '>' | '>=' | '<' | '<=';
 export type RuleCond =
@@ -133,6 +133,10 @@ export interface GameState {
   };
   /** spatial layer: sites, infrastructure, governors (engine/world.ts) */
   world: WorldState;
+  /** navigation memory: favourites, recently visited, unlocks the player has seen */
+  nav: { fav: string[]; recent: string[]; seen: Record<string, 1> };
+  /** campaign: completed missions (id -> played seconds), claimed side goals, UI prefs */
+  campaign: { done: Record<string, number>; hidden: boolean; seenCh: number; reps: Record<string, number> };
   log: LogEntry[];
 }
 
@@ -196,6 +200,8 @@ export function createState(seed = Math.floor(Math.random() * 2 ** 31), now = Da
     exp: { discovered: [0, 1, 2, 3], nextIndex: 4, active: [], done: 0, colonized: [] },
     stats: { clicks: 0, bought: 0, researched: 0, maxEra: 1, eraTimes: { 1: 0 }, bestRun: emptyLayerRecord(() => 0), eventsSeen: 0, projectStages: 0 },
     world: createWorld(),
+    nav: { fav: [], recent: [], seen: {} },
+    campaign: { done: {}, hidden: false, seenCh: 0, reps: {} },
     log: [],
   };
 }

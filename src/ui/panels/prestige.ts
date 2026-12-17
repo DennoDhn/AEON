@@ -67,7 +67,7 @@ export class PrestigePanel extends Panel {
     const rateEl = h('span', { class: 'small muted' });
     const haveEl = h('b');
     const passiveEl = h('span', { class: 'small' });
-    const btn = h('button', { class: 'btn gold big', onclick: () => void this.confirm(l) }, l.verb);
+    const btn = h('button', { class: 'btn gold big', 'data-layer': l.id, onclick: () => void this.confirm(l) }, l.verb);
     this.bind(() => {
       const st = this.s;
       const g = prestigeGain(st, l.id);

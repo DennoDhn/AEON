@@ -110,7 +110,7 @@ export class ResearchPanel extends Panel {
     for (const r of t.req) if (!s.techs[r]) reqs.push(TECH_BY_ID[r]?.name ?? r);
     if (t.reqBuilding && (s.buildings[t.reqBuilding.id] ?? 0) < t.reqBuilding.count) reqs.push(`${t.reqBuilding.count}× ${this.bName(t.reqBuilding.id)} (${s.buildings[t.reqBuilding.id] ?? 0})`);
     const kindTag = { key: 'Schlüssel', unlock: 'Freischaltung', refine: 'Verfeinerung', doctrine: 'Doktrin' }[t.kind];
-    const card = h('div', { class: `card tech ${st}`, style: `border-left:3px solid ${BRANCH_COLORS[t.branch]}` },
+    const card = h('div', { 'data-tech': t.id, class: `card tech ${st}`, style: `border-left:3px solid ${BRANCH_COLORS[t.branch]}` },
       h('div', { class: 'row' }, h('h3', null, t.name), h('span', { class: 'spacer' }), h('span', { class: 'pill', style: `color:${BRANCH_COLORS[t.branch]}` }, BRANCH_NAMES[t.branch]), h('span', { class: 'pill' }, kindTag)),
       h('p', { class: 'small' }, t.desc));
     if (t.group && st !== 'done') card.append(h('p', { class: 'tiny warn' }, 'Exklusiv: Wahl schließt die anderen Doktrinen dieser Gruppe für diesen Durchlauf aus.'));
@@ -185,7 +185,7 @@ export class ResearchPanel extends Panel {
     for (const t of techs) {
       const p = pos.get(t.id)!;
       const st = techStatus(s, t);
-      const node = h('button', { class: `tnode ${st}${this.selected === t.id ? ' sel' : ''}`, style: `left:${p.x}px;top:${p.y}px;width:${W}px;height:${H}px;--bc:${BRANCH_COLORS[t.branch]}`, title: t.desc,
+      const node = h('button', { 'data-tech': t.id, class: `tnode ${st}${this.selected === t.id ? ' sel' : ''}`, style: `left:${p.x}px;top:${p.y}px;width:${W}px;height:${H}px;--bc:${BRANCH_COLORS[t.branch]}`, title: t.desc,
         onclick: () => { this.selected = this.selected === t.id ? null : t.id; this.invalidate(); } }, h('b', null, t.name), h('small', null, STATUS_LABEL[st]));
       if (st === 'available') this.bind(() => node.classList.toggle('afford', canResearch(this.s, t.id)));
       canvas.append(node);

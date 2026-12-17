@@ -4,7 +4,7 @@
  *  - pins: interactive labels on building groups (site view) or places (maps),
  *    following the camera; tapping opens the detail or enters the place.
  */
-import { ancestors, LEVEL_NAMES, NODE_BY_ID } from '../content/atlas';
+import { ancestors, HOME_SITE, LEVEL_NAMES, NODE_BY_ID } from '../content/atlas';
 import { BLD_BY_ID } from '../content/buildings';
 import { RES_BY_ID } from '../content/resources';
 import { horizon, isOpen, nodeOpenSites, reachable } from '../engine/world';
@@ -24,6 +24,7 @@ export class WorldUI {
   private up: HTMLButtonElement;
   private title: HTMLElement;
   private sub: HTMLElement;
+  private home: HTMLButtonElement;
   private pins = new Map<string, PinEl>();
   private barKey = '';
   private lastStatus = 0;
@@ -33,9 +34,13 @@ export class WorldUI {
     this.crumbs = h('div', { class: 'pb-path' });
     this.title = h('strong', { class: 'pb-t' });
     this.sub = h('small', { class: 'pb-s' });
+    this.home = h('button', { class: 'pb-home', title: 'Zurück zur Ersten Basis', 'aria-label': 'Zur Basis', onclick: () => { this.app.go(HOME_SITE); this.app.audio.play('toggle'); } }, ico('home', 16));
+    // path segments are links (go there); the title opens the place's management
     this.bar = h('nav', { class: 'placebar', 'aria-label': 'Ort' },
       this.up,
-      h('button', { class: 'pb-main', title: 'Ort verwalten', onclick: () => this.app.openPlace(this.app.place) }, h('div', null, this.crumbs, this.title), this.sub),
+      h('div', { class: 'pb-main' }, this.crumbs,
+        h('button', { class: 'pb-tb', title: 'Ort verwalten', onclick: () => this.app.openPlace(this.app.place) }, this.title, this.sub)),
+      this.home,
       h('button', { class: 'pb-manage', title: 'Ort verwalten', 'aria-label': 'Ort verwalten', onclick: () => this.app.openPlace(this.app.place) }, ico('more', 16)));
     this.pinsEl = h('div', { class: 'pins', 'aria-label': 'Orte und Anlagen in der Welt' });
   }
@@ -65,11 +70,12 @@ export class WorldUI {
       this.barKey = key;
       const top = horizon(s);
       const path = ancestors(id).reverse().filter((a) => a.id === top || ancestors(a.id).some((x) => x.id === top) || false);
-      this.crumbs.replaceChildren(...path.slice(-3).map((a) => h('span', null, a.name)));
+      this.crumbs.replaceChildren(...path.slice(-3).map((a) => h('button', { class: 'pb-c', title: `${LEVEL_NAMES[a.level]} ${a.name} ansehen`, onclick: () => { this.app.go(a.id); this.app.audio.play('toggle'); } }, a.name)));
       setText(this.title, n.name);
       this.bar.style.setProperty('--c', n.color);
     }
     this.up.disabled = !this.canGoUp();
+    this.home.disabled = id === HOME_SITE;
     const now = performance.now();
     if (now - this.lastStatus > 500) {
       this.lastStatus = now;

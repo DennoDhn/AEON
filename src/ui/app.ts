@@ -46,8 +46,10 @@ import { ArchivePanel } from './panels/archive';
 import { DevPanel } from './panels/dev';
 import { FacilityPanel, PlacePanel } from './panels/place';
 import { WorldUI } from './worldui';
-import { ancestors, LEVEL_NAMES, NODE_BY_ID, children } from '../content/atlas';
-import { horizon, isOpen, nodeOpenSites, primarySite, reachable } from '../engine/world';
+import { Navigator, type SheetMode } from './navigator';
+import { freshUnlocks, markSeen, visit } from '../engine/nav';
+import { NODE_BY_ID, children } from '../content/atlas';
+import { isOpen, nodeOpenSites, primarySite, reachable } from '../engine/world';
 import type { World } from '../render/world';
 import type { WorldView } from '../render/api';
 
@@ -108,11 +110,13 @@ export class App {
   private testFlag!: HTMLElement;
   private tabSeen = new Set<string>();
   private originClicks = 0;
-  private zoomSeen = new Set<number>();
+  zoomSeen = new Set<number>();
+  nav = new Navigator(this);
   private marks: Marks | null = null;
   private hintAt = 0;
   private _world: WorldApi | null = null;
   wui!: WorldUI;
+  private tick5 = 0;
 
   constructor(public game: Game, world: WorldApi | null, public audio: AudioApi) {
     this.root = document.getElementById('ui')!;
@@ -127,10 +131,11 @@ export class App {
     try { for (const t of JSON.parse(localStorage.getItem('aeon.tabsSeen') ?? '[]') as string[]) this.tabSeen.add(t); } catch { /* ignore */ }
     this.build();
     this.world = world;
+    this.seedNav();
     game.on((e) => {
       if (e.type === 'toast') this.toast(e.text, e.kind);
       else if (e.type === 'offline') void this.showOffline(e.summary);
-      else if (e.type === 'loaded' || e.type === 'reset') { this.lastEra = this.game.state.era; this.marks = null; this.rebuildChips(); this.current?.invalidate(); this.audio.setEra(this.game.state.era); }
+      else if (e.type === 'loaded' || e.type === 'reset') { this.seedNav(); this.lastEra = this.game.state.era; this.marks = null; this.rebuildChips(); this.current?.invalidate(); this.audio.setEra(this.game.state.era); }
       else if (e.type === 'log') this.onLog();
     });
     this.lastEra = game.state.era;
@@ -199,6 +204,7 @@ export class App {
 
   private onPlaceChanged(): void {
     this.wui?.reset();
+    visit(this.game.state, this.place);
     const pp = this.panel<PlacePanel>('place');
     if (this.current === pp) { pp.node = null; pp.invalidate(); }
     if (this.wsheet?.classList.contains('open')) this.renderWorldSheet();
@@ -229,15 +235,16 @@ export class App {
 
     // world dock
     this.dockEl = h('nav', { class: 'wdock', 'aria-label': 'Welt-Steuerung' });
-    const dockBtn = (icon: string, label: string, run: () => void, cls = '') => h('button', { class: `dbtn ${cls}`, title: label, 'aria-label': label, onclick: () => { run(); this.audio.play('toggle'); } }, ico(icon, 19));
-    this.dockEl.append(...[
-      dockBtn('world', 'Welten & Kamera', () => this.toggleWorldSheet(), 'd-world'),
-      dockBtn('focus', 'Bauwerk fokussieren', () => { this.world?.focusNext(); }, 'd-focus'),
-      dockBtn('camera', 'Nächste Kameraposition', () => this.nextPreset(), 'd-cam'),
-      dockBtn('cinema', 'Kinomodus', () => this.setCinematic(true), 'd-cine'),
-      document.fullscreenEnabled ? dockBtn('fullscreen', 'Vollbild', () => this.toggleFullscreen(), 'd-fs') : null,
-    ].filter((x): x is HTMLButtonElement => !!x));
-    this.wsheet = h('section', { class: 'wsheet', 'aria-label': 'Welten und Kamera' });
+    // labelled: world navigation, camera, cinema – three distinct tools
+    const dockBtn = (icon: string, label: string, title: string, run: () => void, cls = '') => h('button', { class: `dbtn ${cls}`, title, 'aria-label': title, onclick: () => { run(); this.audio.play('toggle'); } }, ico(icon, 18), h('span', { class: 'dl' }, label));
+    this.dockEl.append(
+      dockBtn('map', 'Karte', 'Navigator: Orte, Suche, Favoriten', () => this.toggleWorldSheet(undefined, 'nav'), 'd-world'),
+      dockBtn('camera', 'Kamera', 'Kamera: Blickwinkel, Fokus, Vollbild', () => this.toggleWorldSheet(undefined, 'cam'), 'd-cam'),
+      dockBtn('cinema', 'Kino', 'Kinomodus (Oberfläche aus)', () => this.setCinematic(true), 'd-cine'),
+    );
+    this.navBadge = h('b', { class: 'nbadge num', style: 'display:none' });
+    this.dockEl.querySelector('.d-world')!.append(this.navBadge);
+    this.wsheet = h('section', { class: 'wsheet', 'aria-label': 'Navigator' });
     this.viewTag = h('button', { class: 'view-tag', style: 'display:none', onclick: () => { if (this.world) this.world.followEra(); else this.go(primarySite(this.game.state, this.game.state.era)); this.renderWorldSheet(); } });
     this.focusTag = h('div', { class: 'focus-tag' });
 
@@ -333,48 +340,46 @@ export class App {
 
   // ------------------------------------------------------------ world dock
 
-  toggleWorldSheet(force?: boolean): void {
-    const open = force ?? !this.wsheet.classList.contains('open');
+  toggleWorldSheet(force?: boolean, mode?: SheetMode): void {
+    const isOpenNow = this.wsheet.classList.contains('open');
+    const switching = !!mode && isOpenNow && mode !== this.nav.mode;
+    const open = force ?? (switching ? true : !isOpenNow);
+    if (mode) this.nav.mode = mode;
     if (open && this.cinematic) this.setCinematic(false);
     if (open) { this.renderWorldSheet(); if (isSheetLayout()) this.close(); }
     this.wsheet.classList.toggle('open', open);
-    this.dockEl.querySelector('.d-world')?.classList.toggle('on', open);
+    this.wsheet.classList.toggle('cam', this.nav.mode === 'cam');
+    this.dockEl.querySelector('.d-world')?.classList.toggle('on', open && this.nav.mode === 'nav');
+    this.dockEl.querySelector('.d-cam')?.classList.toggle('on', open && this.nav.mode === 'cam');
   }
 
   renderWorldSheet(): void {
-    const s = this.game.state;
-    const w = this.world;
-    const view = w?.view ?? s.era;
-    const tree = h('div', { class: 'ws-tree', role: 'tree' });
-    const here = this.place;
-    const walk = (id: string, depth: number) => {
-      const n = NODE_BY_ID[id]!;
-      const open = n.level === 'site' ? isOpen(s, id) : nodeOpenSites(s, id) > 0;
-      const st = n.level === 'site' ? (open ? '' : s.world.known[id] ? 'erschließbar' : 'unerforscht') : '';
-      tree.append(h('button', { class: `ws-node${id === here ? ' on' : ''}${open ? '' : ' dim'}${here !== id && ancestors(here).some((x) => x.id === id) ? ' path' : ''}`, role: 'treeitem', style: `--d:${depth};--c:${n.color}`, onclick: () => {
-        this.go(id);
-        this.zoomSeen.add(n.era); if (this.zoomSeen.size >= 8) this.game.state.secrets.zoom = 1;
-        this.audio.play('toggle');
-      } }, h('i'), h('span', null, n.name), h('small', null, st || LEVEL_NAMES[n.level])));
-      for (const c of children(id)) if (reachable(s, c.id)) walk(c.id, depth + 1);
-    };
-    walk(horizon(s), 0);
-    void view;
-    const presets = h('div', { class: 'ws-presets' }, ...(w?.presetNames() ?? []).map((name, i) => h('button', { class: 'chip', onclick: () => { w?.flyPreset(i); this.audio.play('toggle'); } }, name || `Ansicht ${i + 1}`)));
-    this.wsheet.replaceChildren(...([
-      h('div', { class: 'ws-head' }, h('h3', null, 'Atlas'), h('span', { class: 'muted small' }, w ? w.sceneTitle() : '3D-Darstellung nicht verfügbar'), h('span', { class: 'spacer' }), h('button', { class: 'icon-btn sm', 'aria-label': 'Schließen', onclick: () => this.toggleWorldSheet(false) }, ico('close', 16))),
-      tree,
-      w ? h('div', { class: 'ws-sub' }, 'Kamera') : null,
-      w ? presets : null,
-      w ? h('div', { class: 'ws-actions' },
-        h('button', { class: 'btn sm', onclick: () => { w.followEra(); this.renderWorldSheet(); } }, ico('follow', 15), ' Zur Front'),
-        h('button', { class: 'btn sm', onclick: () => { this.toggleWorldSheet(false); this.setCinematic(true); } }, ico('cinema', 15), ' Kinomodus'),
-        document.fullscreenEnabled ? h('button', { class: 'btn sm', onclick: () => this.toggleFullscreen() }, ico('fullscreen', 15), ' Vollbild') : null) : null,
-      h('p', { class: 'tiny muted' }, 'Ziehen dreht, zwei Finger / Mausrad zoomen. Tippe auf Anlagen oder Orte; weit herauszoomen wechselt auf die nächsthöhere Ebene.'),
-    ] as (HTMLElement | null)[]).filter((x): x is HTMLElement => !!x));
+    if (!this.wsheet) return;
+    this.nav.render(this.wsheet);
+    this.markNavBadge();
   }
 
-  private nextPreset(): void {
+  private navBadge!: HTMLElement;
+  private navBadgeN = -1;
+  /** count of unlocks the player has not looked at yet, on the "Karte" button */
+  markNavBadge(): void {
+    if (!this.navBadge) return;
+    const n = freshUnlocks(this.game.state).length;
+    if (n === this.navBadgeN) return;
+    this.navBadgeN = n;
+    this.navBadge.textContent = n > 9 ? '9+' : String(n);
+    this.navBadge.style.display = n ? '' : 'none';
+  }
+
+  /** a save without navigation memory (new game, migrated save): current unlocks count as seen */
+  private seedNav(): void {
+    const s = this.game.state;
+    if (!Object.keys(s.nav.seen).length) markSeen(s);
+    this.navBadgeN = -1;
+    this.markNavBadge();
+  }
+
+  nextPreset(): void {
     const w = this.world;
     if (!w) return;
     const n = w.presetNames().length;
@@ -574,8 +579,9 @@ export class App {
       this.lastEra = s.era;
       this.audio.setEra(s.era);
       if (up) this.eraFlash(s.era);
-      if (this.wsheet.classList.contains('open')) this.renderWorldSheet();
+      if (this.wsheet.classList.contains('open') && !this.wsheet.contains(document.activeElement)) this.renderWorldSheet();
     }
+    if ((this.tick5 = (this.tick5 + 1) % 5) === 0) this.markNavBadge();
     // music intensity: era progress, active abilities, evolution ready
     const anyActive = (['overdrive', 'surge', 'timewarp'] as AbilityId[]).some((id) => s.abilities[id].active > 0);
     this.audio.setIntensity?.(canAdvanceEra(s) ? 1 : Math.min(0.95, 0.15 + prog * 0.75 + (anyActive ? 0.25 : 0)));

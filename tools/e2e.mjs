@@ -532,6 +532,62 @@ await test('Kinomodus: Desktop (Esc), Vollbild bleibt getrennt, 2D-Karte', async
   await b2.close();
 });
 
+await test('Navigation (Telefon): Navigator, Suche, Favorit, Pfad, Maßstab, Basis, Verlauf, Neu, Kamera getrennt', async () => {
+  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', (e) => errors.push(e.message));
+  await p2.goto(BASE);
+  await p2.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await p2.evaluate(() => window.aeon.loadProfile('advanced'));
+  await p2.waitForTimeout(1500);
+  const place = () => p2.evaluate(() => window.aeon.app.place);
+  const settle = async (id) => { await p2.waitForFunction((x) => window.aeon.app.place === x, id, { timeout: 8000 }); await p2.waitForTimeout(300); };
+  // dock: labelled buttons
+  const labels = await p2.$$eval('.wdock .dbtn .dl', (l) => l.map((x) => x.textContent));
+  assert(labels.join(',') === 'Karte,Kamera,Kino', `Dock-Beschriftung: ${labels}`);
+  // navigator: search → go
+  await p2.locator('.d-world').tap();
+  await p2.waitForSelector('.wsheet.open .nv-q');
+  await p2.locator('.nv-q').fill('Erste');
+  await p2.locator('.nv-hit', { hasText: 'Erste Basis' }).first().tap();
+  await settle('s_base');
+  // favourite
+  await p2.locator('.nv-fav').tap();
+  assert((await p2.evaluate(() => window.aeon.game.state.nav.fav)).includes('s_base'), 'Favorit nicht gespeichert');
+  await p2.locator('.wsheet .icon-btn').tap();
+  // breadcrumb link goes to the region
+  await p2.locator('.placebar .pb-c').last().tap();
+  await settle('r_valley');
+  // scale ladder: galaxy
+  await p2.locator('.d-world').tap();
+  await p2.locator('.nv-step.open', { hasText: 'Galaxie' }).tap();
+  await settle('g_home');
+  await p2.screenshot({ path: SHOTS + 'nav-phone.png' });
+  // recent shows where we were; home button returns
+  const rec = await p2.$$eval('.wsheet .nv-row .nv-chip span', (l) => l.map((x) => x.textContent));
+  assert(rec.includes('Talkessel Genesis') && rec.includes('Erste Basis'), `Verlauf: ${rec}`);
+  await p2.locator('.wsheet .icon-btn').tap();
+  await p2.locator('.placebar .pb-home').tap();
+  await settle('s_base');
+  assert(await p2.locator('.placebar .pb-home').isDisabled(), 'Basis-Knopf an der Basis aktiv');
+  // new unlock badge: forget one seen unlock (simulates a new region), badge appears, tapping it clears
+  await p2.evaluate(() => { delete window.aeon.game.state.nav.seen['n:sys_kepler']; });
+  await p2.waitForTimeout(1300);
+  assert(await p2.locator('.d-world .nbadge').isVisible(), 'Neu-Abzeichen fehlt');
+  await p2.locator('.d-world').tap();
+  await p2.locator('.nv-hit.new').first().tap();
+  await settle('sys_kepler');
+  await p2.waitForTimeout(1300);
+  assert(!(await p2.locator('.d-world .nbadge').isVisible()), 'Neu-Abzeichen bleibt');
+  // camera sheet is separate from navigation
+  await p2.locator('.d-cam').tap();
+  await p2.waitForSelector('.wsheet.open .nv-cam');
+  assert(await p2.locator('.wsheet .nv-q').count() === 0, 'Kamera-Blatt enthält Navigation');
+  assert(await p2.locator('.d-cam.on').count() === 1 && await p2.locator('.d-world.on').count() === 0, 'Dock-Zustand');
+  assert(await place() === 'sys_kepler', 'Kamera-Blatt hat Ort verändert');
+  await ctx2.close();
+});
+
 await test('Keine Laufzeitfehler insgesamt', async () => {
   const real = errors.filter((e) => !/GPU stall|GL Driver/.test(e));
   assert(real.length === 0, real.slice(0, 5).join(' | '));

@@ -87,6 +87,15 @@ export const MIGRATIONS: Record<number, Migration> = {
     r.version = 5;
     return r;
   },
+  5: (r) => {
+    // v5: no navigation memory and no campaign. Existing players start the
+    // campaign with all chapters whose conditions they already meet marked
+    // done by the engine on first evaluation (engine/campaign.ts).
+    r.nav = { fav: [], recent: [], seen: {} };
+    r.campaign = { done: {}, hidden: false, seenCh: 0, reps: {} };
+    r.version = 6;
+    return r;
+  },
 };
 
 export function migrate(raw: Raw): { raw: Raw; from: number; steps: number } {
@@ -169,8 +178,30 @@ export function revive(rawIn: Raw): GameState {
   if (!Array.isArray(s.exp.active)) s.exp.active = [];
   if (!Array.isArray(s.exp.colonized)) s.exp.colonized = [];
   s.world = reviveWorld(raw.world, s.world);
+  s.nav = reviveNav(raw.nav, s.nav);
+  s.campaign = reviveCampaign(raw.campaign, s.campaign);
   markDirty(s);
   return s;
+}
+
+const strList = (x: unknown, max: number): string[] =>
+  Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string' && v.length < 64).slice(0, max) : [];
+const numRec = (x: unknown): Record<string, number> => {
+  const o: Record<string, number> = {};
+  if (isObj(x)) for (const [k, v] of Object.entries(x)) { const n = Number(v); if (Number.isFinite(n) && n >= 0) o[k] = n; }
+  return o;
+};
+
+function reviveNav(raw: Raw, d: GameState['nav']): GameState['nav'] {
+  if (!isObj(raw)) return d;
+  const seen: Record<string, 1> = {};
+  if (isObj(raw.seen)) for (const k of Object.keys(raw.seen)) seen[k] = 1;
+  return { fav: strList(raw.fav, 24), recent: strList(raw.recent, 8), seen };
+}
+
+function reviveCampaign(raw: Raw, d: GameState['campaign']): GameState['campaign'] {
+  if (!isObj(raw)) return d;
+  return { done: numRec(raw.done), hidden: raw.hidden === true, seenCh: Math.max(0, Math.floor(num(raw.seenCh, 0))), reps: numRec(raw.reps) };
 }
 
 function reviveWorld(raw: Raw, d: GameState['world']): GameState['world'] {
