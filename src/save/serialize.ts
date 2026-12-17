@@ -13,6 +13,7 @@ import { createState, SAVE_VERSION, type GameState } from '../engine/state';
 import { NODE_BY_ID, SITES } from '../content/atlas';
 import { CHASSIS, DEFENSES, FORMATIONS, WEAPONS, restoreOp } from '../engine/frontier';
 import { emptySite, type SiteState } from '../engine/world';
+import { relicExists, RELIC_MAX_LV } from '../engine/relicfx';
 
 export const EXPORT_PREFIX = 'AEON1:';
 
@@ -97,6 +98,14 @@ export const MIGRATIONS: Record<number, Migration> = {
     r.campaign = { done: {}, hidden: false, seenCh: 0, reps: {} };
     r.frontier = null; // created fresh on revive
     r.version = 6;
+    return r;
+  },
+  6: (r) => {
+    // v6: no Artefakte 2.0. Earlier artefacts stay in r.artifacts with their
+    // effects; their finds are entered into the new find history.
+    const arts = Array.isArray(r.artifacts) ? r.artifacts.filter((x: unknown) => typeof x === 'string') : [];
+    r.relics = { owned: {}, frags: 0, history: arts.map((id: string) => ({ t: 0, id, where: 'Expedition (frühere Version)', dup: false })), pity: 0, dry: 0, display: {}, cd: {}, fresh: [] };
+    r.version = 7;
     return r;
   },
 };
@@ -184,6 +193,7 @@ export function revive(rawIn: Raw): GameState {
   s.nav = reviveNav(raw.nav, s.nav);
   s.campaign = reviveCampaign(raw.campaign, s.campaign);
   s.frontier = reviveFrontier(raw.frontier, s.frontier, s.seed);
+  s.relics = reviveRelics(raw.relics, s.relics, s);
   markDirty(s);
   return s;
 }
@@ -195,6 +205,31 @@ const numRec = (x: unknown): Record<string, number> => {
   if (isObj(x)) for (const [k, v] of Object.entries(x)) { const n = Number(v); if (Number.isFinite(n) && n >= -1) o[k] = n; }
   return o;
 };
+
+function reviveRelics(raw: Raw, d: GameState['relics'], s: GameState): GameState['relics'] {
+  if (!isObj(raw)) return d;
+  const owned: GameState['relics']['owned'] = {};
+  if (isObj(raw.owned)) for (const [k, v] of Object.entries(raw.owned)) {
+    if (!isObj(v) || !relicExists(k)) continue;
+    owned[k] = { lv: Math.max(0, Math.min(RELIC_MAX_LV, Math.floor(num(v.lv)))), found: num(v.found), where: String(v.where ?? '').slice(0, 80) };
+  }
+  const display: Record<string, string> = {};
+  if (isObj(raw.display)) for (const [site, id] of Object.entries(raw.display)) if (typeof id === 'string' && owned[id] && s.world.sites[site]) display[site] = id;
+  const history = (Array.isArray(raw.history) ? raw.history : []).filter((h: unknown) => isObj(h) && typeof h.id === 'string').slice(-120)
+    .map((h: Raw) => ({ t: num(h.t), id: String(h.id), where: String(h.where ?? '').slice(0, 80), dup: h.dup === true }));
+  const cd = numRec(raw.cd);
+  // same key order as createRelics() (lossless round trip)
+  return {
+    owned,
+    frags: Math.max(0, Math.floor(num(raw.frags))),
+    history,
+    pity: Math.max(0, Math.floor(num(raw.pity))),
+    dry: Math.max(0, Math.floor(num(raw.dry))),
+    display,
+    cd,
+    fresh: strList(raw.fresh, 12).filter((id) => owned[id] || s.artifacts.includes(id)),
+  };
+}
 
 function reviveNav(raw: Raw, d: GameState['nav']): GameState['nav'] {
   if (!isObj(raw)) return d;

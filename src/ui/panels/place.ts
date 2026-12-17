@@ -230,7 +230,7 @@ export class PlacePanel extends Panel {
       const btn = h('button', { class: 'btn primary', disabled: !c.ok, onclick: () => { if (startScan(this.s, n.id)) { this.app.audio.play('launch'); this.invalidate(); } else this.app.audio.play('error'); } }, ico('target', 15), ' Erkunden');
       const cost = h('div', { class: 'costs-row' });
       const why = h('p', { class: 'tiny muted line' }, '\u00a0');
-      this.bind(() => { const k = canScan(this.s, n.id); btn.disabled = !k.ok; setText(why, k.ok ? `Dauer: ${scanTime(n.id)} s` : k.why); patchCosts(cost, scanCost(n.id), this.s.res, this.game.rates.net); });
+      this.bind(() => { const k = canScan(this.s, n.id); btn.disabled = !k.ok; setText(why, k.ok ? `Dauer: ${scanTime(n.id, this.s)} s` : k.why); patchCosts(cost, scanCost(n.id), this.s.res, this.game.rates.net); });
       box.append(h('h3', null, 'Unerforschtes Gebiet'), h('p', { class: 'small muted' }, 'Eine Expedition vermisst das Gebiet und seine Vorkommen. Danach kann es erschlossen werden.'), h('div', { class: 'bbuy' }, cost, btn), why);
     } else {
       const btn = h('button', { class: 'btn primary', onclick: () => { if (openSite(this.s, n.id)) { this.changed(); this.app.audio.play('buyBig'); this.app.go(n.id); } else this.app.audio.play('error'); } }, ico('expansion', 15), ' Erschließen');

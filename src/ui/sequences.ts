@@ -18,12 +18,12 @@ import { ico, resGlyph } from './icons';
 import { prefs } from './prefs';
 import type { App } from './app';
 
-export type SeqKind = 'evolution' | 'breakthrough' | 'project' | 'colony' | 'prestige' | 'reality' | 'infinity';
+export type SeqKind = 'evolution' | 'breakthrough' | 'project' | 'colony' | 'prestige' | 'reality' | 'infinity' | 'relic';
 
 export interface SeqItem { icon?: string; res?: string; color?: string; text: string }
 export interface SeqDef { kind: SeqKind; kicker: string; title: string; subtitle?: string; items?: SeqItem[]; era?: number; color?: string }
 
-const MIN_GAP_MS: Record<SeqKind, number> = { evolution: 0, breakthrough: 45000, project: 20000, colony: 0, prestige: 60000, reality: 0, infinity: 0 };
+const MIN_GAP_MS: Record<SeqKind, number> = { evolution: 0, breakthrough: 45000, project: 20000, colony: 0, prestige: 60000, reality: 0, infinity: 0, relic: 0 };
 
 export class Sequences {
   private queue: SeqDef[] = [];
@@ -85,7 +85,7 @@ export class Sequences {
     const t0 = performance.now();
     const close = () => setTimeout(() => { if (this.active?.el === el) this.finish(); }, Math.max(0, minShow - (performance.now() - t0)));
     if (!short && w) {
-      const p = def.kind === 'evolution' && def.era ? w.playEvolution(def.era) : w.flourish(def.kind === 'colony' ? 'colony' : def.kind === 'project' ? 'project' : def.kind === 'breakthrough' ? 'breakthrough' : (def.kind as 'prestige' | 'reality' | 'infinity'));
+      const p = def.kind === 'evolution' && def.era ? w.playEvolution(def.era) : w.flourish(def.kind === 'colony' ? 'colony' : def.kind === 'project' ? 'project' : def.kind === 'breakthrough' || def.kind === 'relic' ? 'breakthrough' : (def.kind as 'prestige' | 'reality' | 'infinity'));
       void p.then(close);
       setTimeout(() => { if (this.active?.el === el) this.finish(); }, 16000); // safety net
     } else {

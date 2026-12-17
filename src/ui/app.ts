@@ -47,6 +47,12 @@ import { DevPanel } from './panels/dev';
 import { FacilityPanel, PlacePanel } from './panels/place';
 import { CampaignPanel } from './panels/campaign';
 import { FrontierPanel } from './panels/frontier';
+import { fxText, RelicsPanel } from './panels/relics';
+import { RARITIES } from '../content/relics';
+import { rarityOf, relicDef } from '../engine/relicfx';
+import { ARTIFACT_BY_ID } from '../engine/artifacts';
+
+const relicName = (id: string): string => relicDef(id)?.name ?? ARTIFACT_BY_ID[id]?.name ?? id;
 import { BattleOverlay } from './battle';
 import { currentChapter, currentMission, evaluateCampaign, progressOf, type ChapterDef, type MissionDef } from '../engine/campaign';
 import { WorldUI } from './worldui';
@@ -129,7 +135,7 @@ export class App {
     const more = new MorePanel(this);
     this.panels = [
       new BuildPanel(this), new ResearchPanel(this), new AutomationPanel(this), new ExpansionPanel(this), new PrestigePanel(this), more,
-      new CampaignPanel(this), new FrontierPanel(this), new ChallengesPanel(this), new AchievementsPanel(this), new StatsPanel(this), new ArchivePanel(this), new SettingsPanel(this), new DevPanel(this),
+      new CampaignPanel(this), new FrontierPanel(this), new RelicsPanel(this), new ChallengesPanel(this), new AchievementsPanel(this), new StatsPanel(this), new ArchivePanel(this), new SettingsPanel(this), new DevPanel(this),
       new PlacePanel(this), new FacilityPanel(this),
     ];
     this.tabs = this.panels.slice(0, 6);
@@ -595,6 +601,7 @@ export class App {
     const anyActive = (['overdrive', 'surge', 'timewarp'] as AbilityId[]).some((id) => s.abilities[id].active > 0);
     this.audio.setIntensity?.(canAdvanceEra(s) ? 1 : Math.min(0.95, 0.15 + prog * 0.75 + (anyActive ? 0.25 : 0)));
     this.checkMilestones(s);
+    this.presentFinds(s);
     if (this.current && this.drawer.classList.contains('open')) { this.current.refresh(); setText(this.drawerTitle, this.current.title); }
     this.wui.update();
   }
@@ -798,6 +805,33 @@ export class App {
       return;
     }
     this.open(a.run);
+  }
+
+  /** find sequence for new artefacts: Episch and better get a (skippable) sequence, the rest a toast */
+  private presentFinds(s: GameState): void {
+    const R = s.relics;
+    if (!R.fresh.length || this.cinematic || this.seq.running || document.querySelector('.modal-back')) return;
+    const ids = R.fresh.splice(0, R.fresh.length);
+    // after a long absence: one summary instead of a cascade
+    if (ids.length > 2) {
+      const best = ids.reduce((a, b) => (rarityOf(b) > rarityOf(a) ? b : a));
+      this.seq.play({ kind: 'relic', kicker: `${ids.length} neue Artefakte`, title: relicName(best), subtitle: 'Während deiner Abwesenheit gefunden – alle im Artefaktarchiv.',
+        color: RARITIES[rarityOf(best)]!.color, items: ids.slice(0, 6).map((id) => ({ icon: 'relic', color: RARITIES[rarityOf(id)]!.color, text: `${relicName(id)} · ${RARITIES[rarityOf(id)]!.name}` })) }, true)
+        || this.toast(`${ids.length} neue Artefakte – siehe Artefaktarchiv`, 'good');
+      return;
+    }
+    for (const id of ids) {
+      const r = rarityOf(id);
+      const d = relicDef(id);
+      if (r >= 3 && d) {
+        const ok = this.seq.play({ kind: 'relic', kicker: `Artefakt gefunden · ${RARITIES[r]!.name}`, title: d.name, subtitle: d.story, color: RARITIES[r]!.color,
+          items: d.fx.map((f) => ({ icon: f.k === 'ability' ? 'spark' : 'relic', text: fxText(f) })) }, true);
+        if (!ok) this.toast(`Artefakt gefunden (${RARITIES[r]!.name}): ${d.name}`, 'good');
+      } else {
+        this.toast(`Artefakt gefunden (${RARITIES[r]!.name}): ${relicName(id)}`, 'good');
+        this.audio.play('research');
+      }
+    }
   }
 
   /** detect milestones and start the matching cinematic sequence */

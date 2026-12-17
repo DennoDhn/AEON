@@ -147,7 +147,10 @@ export class ExpansionPanel extends Panel {
 
   private buildArtifacts(): void {
     const s = this.s;
-    this.el.append(h('p', { class: 'small muted' }, 'Artefakte werden auf Expeditionen gefunden und bleiben über alle Resets hinweg erhalten.'));
+    this.el.append(h('div', { class: 'card' }, h('h3', null, 'Artefaktarchiv'),
+      h('p', { class: 'small' }, 'Alle Artefakte – auch Funde aus Erkundungen und Frontier-Einsätzen – mit Inventar, Katalog, Fundgeschichte, Rekonstruktion und Fähigkeiten.'),
+      h('button', { class: 'btn gold', onclick: () => this.app.open('relics') }, 'Archiv öffnen')));
+    this.el.append(h('p', { class: 'small muted' }, 'Vorläufer-Artefakte werden auf Expeditionen gefunden und bleiben über alle Resets hinweg erhalten.'));
     for (const a of ARTIFACTS) {
       const have = s.artifacts.includes(a.id);
       this.el.append(h('div', { class: `card${have ? '' : ' locked'}` }, h('h3', null, have ? a.name : '???'), h('p', { class: 'small' }, have ? a.desc : 'Noch nicht entdeckt.')));

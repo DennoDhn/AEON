@@ -18,6 +18,7 @@ import { ARTIFACTS } from '../engine/artifacts';
 import { capOf } from '../engine/economy';
 import { getMods, markDirty } from '../engine/modifiers';
 import { resetRun } from '../engine/prestige';
+import { RELICS } from '../content/relics';
 import { createState, pushLog, SAVE_VERSION, type GameState } from '../engine/state';
 import { serialize } from '../save/serialize';
 import { SITES } from '../content/atlas';
@@ -144,6 +145,11 @@ export function completeProjects(s: GameState): void {
 
 export function grantArtifacts(s: GameState): void {
   s.artifacts = ARTIFACTS.map((a) => a.id);
+  for (const r of RELICS) if (!s.relics.owned[r.id]) {
+    s.relics.owned[r.id] = { lv: 0, found: s.time.played, where: 'Entwicklerwerkzeug' };
+    s.relics.history.push({ t: s.time.played, id: r.id, where: 'Entwicklerwerkzeug', dup: false });
+  }
+  s.relics.frags += 40;
   markDirty(s);
   markTest(s, 'Alle Artefakte');
 }

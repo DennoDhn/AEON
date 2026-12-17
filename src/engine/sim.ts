@@ -15,6 +15,7 @@ import { getMods, hasFeature, markDirty } from './modifiers';
 import { checkChallenge } from './prestige';
 import { pushLog, type AbilityId, type GameState } from './state';
 import { tickWorld } from './world';
+import { tickRelics } from './relics';
 
 /** Runtime-only accumulators (not saved). */
 const acc = new WeakMap<GameState, { auto: number; ach: number }>();
@@ -69,6 +70,7 @@ export function tick(s: GameState, dt: number, opts: TickOptions = {}): void {
     if (r) pushLog(s, 'expedition', reportText(r));
   }
   tickWorld(s, dt);
+  tickRelics(s, dt);
   checkChallenge(s);
   let a = acc.get(s);
   if (!a) { a = { auto: 0, ach: 0 }; acc.set(s, a); }

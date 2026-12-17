@@ -18,6 +18,10 @@ import { RES_BY_ID } from '../content/resources';
 import { TECHS } from '../content/techs';
 import { buildingCost, canAfford, pay, type Rates } from './economy';
 import { pushLog, type GameState } from './state';
+import { scanFactor, siteRelicPct } from './relicfx';
+
+/** set by engine/relics.ts (avoids an import cycle) */
+export const worldHooks: { onScanDone?: (s: GameState, id: string) => void } = {};
 
 export interface SiteState {
   /** units per building type */
@@ -123,7 +127,7 @@ export const MODERN_MAX = 5;
 /** modernisation price: this share of the group (× (level+1)^1.4) at the price of the next unit */
 export const MODERN_COST = 0.25;
 
-export interface GroupMul { deposit: number; spec: number; modern: number; logi: number; mode: number; overflow: number; grid: number; modernC: number; modeC: number; p: number; c: number }
+export interface GroupMul { relic: number; deposit: number; spec: number; modern: number; logi: number; mode: number; overflow: number; grid: number; modernC: number; modeC: number; p: number; c: number }
 
 export function groupMul(s: GameState, siteId: string, b: BuildingDef, ovf?: number): GroupMul {
   const st = s.world.sites[siteId]!;
@@ -139,9 +143,10 @@ export function groupMul(s: GameState, siteId: string, b: BuildingDef, ovf?: num
   const mP = mode === 1 ? MODE.over.p : mode === -1 ? MODE.eco.p : 1;
   const mC = mode === 1 ? MODE.over.c : mode === -1 ? MODE.eco.c : 1;
   const overflow = ovf ?? overflowFactor(siteLoad(s, siteId), siteCapacity(s, siteId));
-  const p = off ? 0 : deposit * spec * modern * logi * mP * overflow;
+  const relic = 1 + siteRelicPct(s, siteId) / 100;
+  const p = off ? 0 : deposit * spec * modern * logi * mP * overflow * relic;
   const c = off ? 0 : modernC * grid * mC * overflow;
-  return { deposit, spec, modern, logi, mode: mP, overflow, grid, modernC, modeC: mC, p, c };
+  return { relic, deposit, spec, modern, logi, mode: mP, overflow, grid, modernC, modeC: mC, p, c };
 }
 
 // ------------------------------------------------------------------ sync & placement
@@ -312,9 +317,10 @@ export function scanCost(id: string): Record<string, Big> {
   return { data: Big.fromNumber(Math.max(10, data)) };
 }
 
-export function scanTime(id: string): number {
+export function scanTime(id: string, s?: GameState): number {
   const n = node(id);
-  return Math.round(20 + 8 * Math.min(10, n.era) + 6 * (n.open?.i ?? 0));
+  const base = 20 + 8 * Math.min(10, n.era) + 6 * (n.open?.i ?? 0);
+  return Math.max(5, Math.round(base * (s ? scanFactor(s) : 1)));
 }
 
 export type Check = { ok: true } | { ok: false; why: string };
@@ -332,7 +338,7 @@ export function canScan(s: GameState, id: string): Check {
 export function startScan(s: GameState, id: string): boolean {
   if (!canScan(s, id).ok) return false;
   pay(s, scanCost(id));
-  const t = scanTime(id);
+  const t = scanTime(id, s);
   s.world.scan = { id, left: t, total: t };
   return true;
 }
@@ -374,6 +380,7 @@ export function tickWorld(s: GameState, dt: number): void {
     s.world.known[sc.id] = 1;
     s.world.scan = null;
     pushLog(s, 'expedition', `Erkundung abgeschlossen: ${node(sc.id).name} – jetzt erschließbar`);
+    worldHooks.onScanDone?.(s, sc.id);
   }
 }
 

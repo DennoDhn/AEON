@@ -6,7 +6,7 @@ import { LAYERS } from '../content/prestige';
 import { RESOURCES } from '../content/resources';
 import { createWorld, type WorldState } from './world';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export type CondOp = '>' | '>=' | '<' | '<=';
 export type RuleCond =
@@ -45,6 +45,26 @@ export interface TempMod {
   label: string;
   effects: Effect[];
   remaining: number;
+}
+
+/** Artefakte 2.0 (engine/relics.ts) */
+export interface RelicFind { t: number; id: string; where: string; dup: boolean }
+export interface RelicState {
+  /** owned artefacts: reconstruction level 0–3, found at played-seconds, where */
+  owned: Record<string, { lv: number; found: number; where: string }>;
+  /** fragments from duplicates, spent on reconstruction */
+  frags: number;
+  history: RelicFind[];
+  /** finds since the last Episch-or-better find (rarity pity) */
+  pity: number;
+  /** eligible find rolls in a row without a find (find pity) */
+  dry: number;
+  /** displayed artefacts: site id -> artefact id */
+  display: Record<string, string>;
+  /** ability cooldowns (seconds left) */
+  cd: Record<string, number>;
+  /** found but not yet presented (find sequence) */
+  fresh: string[];
 }
 
 export interface ActiveEvent {
@@ -140,6 +160,7 @@ export interface GameState {
   campaign: { done: Record<string, number>; hidden: boolean; seenCh: number; reps: Record<string, number> };
   /** Frontier Operations (optional PvE mode, engine/frontier.ts) */
   frontier: FrontierState;
+  relics: RelicState;
   log: LogEntry[];
 }
 
@@ -206,8 +227,13 @@ export function createState(seed = Math.floor(Math.random() * 2 ** 31), now = Da
     nav: { fav: [], recent: [], seen: {} },
     campaign: { done: {}, hidden: false, seenCh: 0, reps: {} },
     frontier: createFrontier(),
+    relics: createRelics(),
     log: [],
   };
+}
+
+export function createRelics(): RelicState {
+  return { owned: {}, frags: 0, history: [], pity: 0, dry: 0, display: {}, cd: {}, fresh: [] };
 }
 
 export function pushLog(s: GameState, kind: LogEntry['kind'], text: string): void {

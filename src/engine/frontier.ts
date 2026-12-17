@@ -19,6 +19,10 @@ import { Rng } from '../core/rng';
 import { PRODUCIBLE, RES_BY_ID } from '../content/resources';
 import { computeRates, mainResource } from './economy';
 import type { GameState } from './state';
+import { frontierFactor } from './relicfx';
+
+/** set by engine/relics.ts (avoids an import cycle): returns a short find text */
+export const frontierHooks: { onWin?: (s: GameState, sector: number, first: boolean, kind: string) => string | null } = {};
 
 export const FRONTIER_ERA = 5;
 
@@ -385,9 +389,10 @@ export function restoreOp(f: FrontierState, raw: Record<string, any>, saveSeed?:
 /** reward of a won operation, in seconds of production */
 export function rewardSeconds(s: GameState, op: Operation): number {
   const first = op.kind === 'battle' && op.sector > s.frontier.cleared;
-  if (op.kind === 'expedition') return Math.round((op.end - op.start) * 0.12 * (1 + 0.1 * op.sector));
+  const f = frontierFactor(s);
+  if (op.kind === 'expedition') return Math.round((op.end - op.start) * 0.12 * (1 + 0.1 * op.sector) * f);
   // first clear: a one-off ~10 min of income; repeats ≈ half the income of the time spent (≥ 2 min per battle)
-  return first ? 600 + 60 * op.sector : 60 + 6 * op.sector;
+  return Math.round((first ? 600 + 60 * op.sector : 60 + 6 * op.sector) * f);
 }
 
 /** finish the running operation (time up, or skipped by the player) */
@@ -416,7 +421,10 @@ export function finish(s: GameState): Report | null {
     const g = secondsOf(s, sec);
     s.res[g.res] = (s.res[g.res] ?? Big.ZERO).add(g.amt);
     reward = `${RES_BY_ID[g.res]?.name ?? g.res}: ${Math.round(sec / 60)} min Produktion`;
-    if (op.kind === 'battle' && op.sector > s.frontier.cleared) {
+    const first = op.kind === 'battle' && op.sector > s.frontier.cleared;
+    const found = frontierHooks.onWin?.(s, op.sector, first, op.kind);
+    if (found) reward += ` · ${found}`;
+    if (first) {
       s.frontier.cleared = op.sector;
       // every third sector: next tier of a component
       if (op.sector % 3 === 0) {

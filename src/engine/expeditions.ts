@@ -5,6 +5,8 @@
 import { Big } from '../core/bignum';
 import { Rng, hashSeed } from '../core/rng';
 import { ARTIFACTS } from './artifacts';
+import { onExpedition } from './relics';
+import { relicDef } from './relicfx';
 import { canAfford, computeRates, pay } from './economy';
 import { getMods, hasFeature, markDirty } from './modifiers';
 import { pushLog, type GameState } from './state';
@@ -120,7 +122,12 @@ function complete(s: GameState, index: number): ExpeditionReport {
       const a = r.pick(missing);
       s.artifacts.push(a.id);
       rep.artifact = a.name;
+      s.relics.history.push({ t: s.time.played, id: a.id, where: `Expedition: ${sys.name}`, dup: false });
+      s.relics.fresh.push(a.id);
       markDirty(s);
+    } else {
+      const f = onExpedition(s, index, sys.name);
+      if (f && !f.dup) rep.artifact = relicDef(f.id)!.name;
     }
     pushLog(s, 'expedition', `Expedition nach ${sys.name} zurück${rep.colony ? ' – Kolonie gegründet' : ''}${rep.artifact ? ` – Artefakt: ${rep.artifact}` : ''}`);
   }

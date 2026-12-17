@@ -10,6 +10,7 @@ import { LAYERS, REALITY_BY_ID } from '../content/prestige';
 import { PROJECTS } from '../content/projects';
 import { TECH_BY_ID } from '../content/techs';
 import { ARTIFACT_BY_ID } from './artifacts';
+import { relicTotals } from './relicfx';
 import type { GameState } from './state';
 
 export interface Mods {
@@ -112,6 +113,16 @@ export function getMods(s: GameState): Mods {
   for (const a of s.artifacts) {
     const art = ARTIFACT_BY_ID[a];
     if (art) src(`Artefakt: ${art.name}`, art.effects);
+  }
+  // Artefakte 2.0: summed and capped percentages (engine/relicfx.ts)
+  if (s.relics && Object.keys(s.relics.owned).length) {
+    const rt = relicTotals(s);
+    const fx: Effect[] = [];
+    for (const [r, pct] of Object.entries(rt.prod)) fx.push({ t: 'prodMul', target: `res:${r}`, v: 1 + pct / 100 });
+    if (rt.all) fx.push({ t: 'prodMul', target: 'all', v: 1 + rt.all / 100 });
+    if (rt.cost) fx.push({ t: 'costMul', target: 'all', v: 1 - rt.cost / 100 });
+    if (rt.exp) fx.push({ t: 'expSpeed', v: 1 + rt.exp / 100 });
+    if (fx.length) src('Artefaktsammlung', fx);
   }
   for (const t of s.temps) src(t.label, t.effects);
   // achievements: +1 % each, multiplicative

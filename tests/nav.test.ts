@@ -1,3 +1,4 @@
+import { SAVE_VERSION } from '../src/engine/state';
 import { describe, expect, it } from 'vitest';
 import { HOME_SITE, NODE_BY_ID } from '../src/content/atlas';
 import { FAV_MAX, RECENT_MAX, freshUnlocks, ladder, markSeen, search, toggleFav, unlocks, visit } from '../src/engine/nav';
@@ -65,7 +66,7 @@ describe('save v6', () => {
     const raw = JSON.parse(serialize(s));
     raw.version = 5; delete raw.nav; delete raw.campaign;
     const { raw: m, steps } = migrate(raw);
-    expect(steps).toBe(1);
+    expect(steps).toBe(SAVE_VERSION - 5);
     expect(m.nav).toEqual({ fav: [], recent: [], seen: {} });
     expect(deserialize(JSON.stringify(m)).campaign.done).toEqual({});
   });
