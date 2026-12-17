@@ -107,6 +107,7 @@ Ehrlicher Stand dieser Version (0.5.0 – „Awakening“). „Fertig“ heißt:
 
 **Qualitätssicherung**
 - **Stand 0.5.0:** vitest 112/112 bestanden, Playwright-E2E 54/54 bestanden (vollständiger Lauf gegen den finalen Produktionsbuild, SwiftShader). Die folgenden Zeilen beschreiben, was in früheren Versionen hinzukam.
+**Live-Prüfung 0.5.0** (2026-12-17, https://dennodhn.github.io/AEON/, Deploy von `f9a0f3d`, headless Chromium/SwiftShader, kein echtes Gerät): Versionszeile „Version 0.5.0 · Speicherformat v7 · Speicher: IndexedDB“; frischer Spielstand, Kontext-Hauptaktion „Bauen“ per Tippen → 1 Anlage; Spielstand nicht als Test markiert; Produktionsketten (3 Zeilen) und Artefakte-Panel öffnen; Service Worker aktiv; **Offline-Neustart** (Netz getrennt, Seite neu geladen) startet mit 3D-Welt, Zeitalter 1 und der gebauten Anlage; 0 Konsolenfehler, 0 fehlgeschlagene Anfragen.
 - vitest (54 Tests, davon 17 zur Welt): Zahlen, Inhaltsintegrität, Ökonomie, Prestige, Automatisierung, Offline gegen Online, 30 Tage offline, Saves und Migration (v4→v5), Berater; Welt: Atlas-Baum, Verteilung = Gesamtzahl, Modi/Aus/Lagerstätte/Überlast wirken auf `computeRates`, Prioritäten, Modernisierung/Spezialisierung/Infrastruktur, Erkunden → Erschließen → dort bauen, Horizont, Verwaltung, Prestige behält Land, Offline-Erkundung.
 - 41 Playwright-E2E-Tests gegen den Produktionsbuild. Neu in 0.3 – die Abnahmepunkte im Browser:
   - frisches Spiel: erste Anlage bauen → Schild in der Welt antippen → Detailansicht → Volllast ändert die Energierate messbar (×1,5);

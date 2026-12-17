@@ -115,3 +115,5 @@ FPS auf echten Geräten wurden **nicht** gemessen (keine Hardware verfügbar).
   Dev-Tools 3.0 im vollen Umfang (12), Einzelüberarbeitung der Gebäudemodelle (2).
 
 Jeder Punkt wird erst als fertig bezeichnet, wenn Tests, Spieltest und Bildschirmfotos ihn belegen.
+
+**Live-Prüfung 0.5.0** (2026-12-17, https://dennodhn.github.io/AEON/, Deploy von `f9a0f3d`, headless Chromium/SwiftShader, kein echtes Gerät): Versionszeile „Version 0.5.0 · Speicherformat v7 · Speicher: IndexedDB“; frischer Spielstand, Kontext-Hauptaktion „Bauen“ per Tippen → 1 Anlage; Spielstand nicht als Test markiert; Produktionsketten (3 Zeilen) und Artefakte-Panel öffnen; Service Worker aktiv; **Offline-Neustart** (Netz getrennt, Seite neu geladen) startet mit 3D-Welt, Zeitalter 1 und der gebauten Anlage; 0 Konsolenfehler, 0 fehlgeschlagene Anfragen.
