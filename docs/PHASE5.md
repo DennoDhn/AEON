@@ -48,42 +48,32 @@ Ergebnisse des Echtzeit-Spieltests stehen in Abschnitt 3.
 
 ## 3. Echtzeit-Spieltest (Telefon, nur Tippen)
 
-| Zeitpunkt | Zeitalter | Anlagen | Forschungen | Missionen erfüllt | Aktuelles Ziel |
-|---|---|---|---|---|---|
-| 5 min | 1 | 32 | 7 | 7 | „Materie gewinnen 1/3“ |
+Normaler, frischer Spielstand; der Bot tippt nur auf sichtbare Bedienelemente (Impuls, hervorgehobenes
+Missionsziel, Bauen, Forschen, Evolution). `window.aeon` wird nur gelesen, um den Stand zu protokollieren.
+Telefon-Emulation 390×844 mit Touch, SwiftShader. Beide Läufe dauern 60 min Echtzeit.
 
-(wird nach Ende des 62-Minuten-Laufs ergänzt)
+<!-- PLAYTEST -->
 
 ## 4. Release-Aufteilung
 
-### 0.5.0 – Awakening (dieses Release)
+### 0.5.0 – Awakening (dieses Release): was umgesetzt und geprüft ist
 
-1. **Bedienung (Abschnitt 9 der Vorgabe)**
-   - Kontext-Hauptaktion je Ort direkt in der Ortsleiste: Erkunden → Erkundung läuft (Fortschritt) →
-     Erschließen → Bauen / Ausbauen / Modernisieren / Betreten / Verwalten. Die Aktion nutzt dieselben
-     Engine-Funktionen wie die Panels (keine Sonderwege), ist nicht ausführbare Schritte erklärend
-     (Begründung + Panel).
-   - Navigator: nur die nächste gesperrte Ebene, der Rest als eine Zeile.
-   - Telefon: ein Hauptpanel; Ereigniskarte wird bei offenem Drawer zum Chip, Meldungen wandern über
-     die Aktionsknöpfe, höchstens zwei gleichzeitig.
-2. **Grafik (Teilumfang)**
-   - Ankunftskamera rahmt den größten Anlagen-Bezirk („Anlagen“-Ansicht), Heimatwelt in Zeitalter 6
-     steht still, Belichtung in Zeitalter 7/9 reduziert.
-   - Überarbeitung der Gebäudemodelle, beginnend mit den früh und am längsten gespielten Zeitaltern;
-     Umfang wird im STATUS je Modell ehrlich ausgewiesen.
-   - Lebendige Welt: simulationsgetriebene Transporte zwischen Anlagen (Menge und Tempo aus den echten
-     Ressourcenflüssen; abgeschaltete Anlagen erzeugen keinen Verkehr).
-3. **Artefakte 2.0** (≥ 60 Objekte, 7 Seltenheiten, Katalog, Fundgeschichte, Rekonstruktion) – ohne
-   Multiplikator-Kaskaden.
-4. **Frontier 2.0 (Kern)**: aktive Entscheidungen während des Gefechts (Energieverteilung, Zielpriorität,
-   Rückzug, Fähigkeit mit Abklingzeit), frühe Drohneneinsätze, weitere Einsatzarten; Automatik bleibt
-   offline-fähig.
-5. Balancing-Nachweis, Tests, Doku, Live-Prüfung.
+| Bereich der Vorgabe | Umgesetzt | Nachweis |
+|---|---|---|
+| 9 Bedienung | Kontext-Hauptaktion in der Ortsleiste (Erkunden → Fortschritt → Erschließen → Bauen/Ausbauen/Modernisieren/Betreten/Verwalten, mit Begründung, wenn nicht ausführbar); Navigator zeigt nur die nächste gesperrte Ebene; Telefon: ein Hauptpanel, Ereigniskarte wird bei offenem Panel zum Chip, höchstens zwei Meldungen über den Aktionsknöpfen; **Produktionsketten** („Mehr → Produktionsketten“: Erzeuger/Verbraucher je Ressource, Engpässe zuerst, gedrosselte Verbraucher, „+1 Erzeuger“); **Einsteiger-/Expertenansicht** (automatisch Einsteiger bis Zeitalter 3 oder zum ersten Prestige; blendet Spezialisierung, Verlagern und die Multiplikator-Tabelle aus) | `tests/context.test.ts`; E2E „Kontext-Hauptaktion (Telefon) …“ (echte Taps), „Ansicht (Telefon) …“, UI-Stabilität 0 px |
+| 2 Grafik (Teilumfang) | Ankunftskamera rahmt den größten Anlagenbezirk; simulationsgetriebener Verkehr (Lastdrohnen, Shuttles, Feldgleiter; Routen nur für eingeschaltete Gruppen mit Ausstoß, Dichte aus dem echten Fluss); Bauphasen; **sichtbare Modernisierungsstufen 1–5 an allen Modellen** (gemeinsame Ausbauteile für Boden- und Raumanlagen, eigene Teile an 5 Raummodellen); Neon-Reduktion in Zeitalter 1, 2, 6, 8, 11 | Bildschirmfotos aller 12 Zeitalter (vorher/nachher), Modellbetrachter |
+| 4 Artefakte 2.0 | 50 neue Artefakte + 12 bisherige = 62 Katalogeinträge in 7 Seltenheiten, dazu prozedurale Einzelstücke; Effekte: Ressourcen, global, Kosten, Erkundungstempo, Frontier, Expeditionen, **Ausstellung an einem Standort**, **aktive Fähigkeiten mit Abklingzeit**; Inventar, Katalog mit Fundhinweisen, Fundgeschichte; Rekonstruktion aus Fragmenten (Duplikate); Fundsequenz ab Episch; Geheimnisse; physisches Archiv (Pavillon) in der Welt; Deckel je Effektart, keine Kaskaden | `tests/relics.test.ts` (17), Spielstand v7 mit verlustfreier Migration |
+| 5 Frontier 2.0 (Kern) | Kommando-Doktrin (Energieverteilung, Zielpriorität, Rückzugsschwelle, Fähigkeiten Fokusfeuer/Barriere/Ausweichen mit Abklingzeit, Automatik); **Live-Befehle während des Gefechts** (deterministisch neu simuliert, offline-fähig); 4 Kommandanten; 4 Fraktionen mit Taktiken; Flaggschiff alle 5 Sektoren; Drohnenpatrouillen ab Zeitalter 3; Überfälle | `tests/frontier.test.ts`; E2E „Frontier 2.0 (Desktop) …“ |
+| 14 Balancing | Bot-Vergleich mit/ohne Artefakte (6 Seeds × 4 Spielertypen), Dämpfung der Wirtschaftseffekte; Spielstände v1–v6 laden weiter | [BALANCING.md](BALANCING.md#phase-v-artefakte-und-frontier-20-05) |
+
+**Nicht** in 0.5.0 enthalten, obwohl in Abschnitt 2 der Vorgabe genannt: eine Einzelüberarbeitung aller
+46 Gebäudemodelle (Silhouette, Mechanik je Modell). 0.5 bringt Stufen, Bauphasen und Verkehr für alle
+Modelle, die Grundformen der Bodenanlagen sind aber die aus 0.4.
 
 ### 0.6.0 und später (bewusst nicht in 0.5.0)
 
 - Ingenieurslabor (Abschnitt 6), prozedurale Welterweiterung (7), Kreativmodus und Sandbox (3),
   Audio 2.0 (11), weitere Sequenzen (10), dynamische Ereignisse und Post-Infinity-Endspiel (8, 14),
-  Dev-Tools 3.0 im vollen Umfang (12).
+  Dev-Tools 3.0 im vollen Umfang (12), Einzelüberarbeitung der Gebäudemodelle (2).
 
 Jeder Punkt wird erst als fertig bezeichnet, wenn Tests, Spieltest und Bildschirmfotos ihn belegen.

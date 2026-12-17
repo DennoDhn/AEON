@@ -782,6 +782,28 @@ await test('Frontier 2.0 (Desktop): Kommando-Doktrin, Drohnenpatrouille, Live-Be
   await ctx4.close();
 });
 
+await test('Kontext-Hauptaktion (Telefon): frischer Spielstand, Impulse tippen, Hauptaktion baut am Standort', async () => {
+  const ctx6 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p6 = await ctx6.newPage();
+  p6.on('pageerror', (e) => errors.push(e.message));
+  await p6.goto(BASE);
+  await p6.waitForSelector('#boot', { state: 'detached', timeout: 15000 });
+  await p6.evaluate(() => window.aeon.loadProfile('fresh'));
+  await p6.waitForTimeout(1200);
+  // chapter card: "Los geht's" like a player
+  for (let i = 0; i < 10; i++) { const m = p6.locator('.modal-back .btn.primary'); if (await m.count()) await m.first().tap(); else if (i > 3) break; await p6.waitForTimeout(300); }
+  // earn the first cell with real pulse taps
+  for (let i = 0; i < 30 && !(await p6.locator('.pb-act.ok[data-verb=build]').count()); i++) { await p6.locator('.pulse').first().tap({ timeout: 3000 }); await p6.waitForTimeout(120); }
+  const verb = await p6.locator('.pb-act').getAttribute('data-verb');
+  assert(verb === 'build', `Hauptaktion am Start: ${verb}`);
+  const b0 = await p6.evaluate(() => Object.values(window.aeon.game.state.buildings).reduce((a, n) => a + n, 0));
+  await p6.locator('.pb-act.ok').tap();
+  await p6.waitForTimeout(400);
+  const b1 = await p6.evaluate(() => Object.values(window.aeon.game.state.buildings).reduce((a, n) => a + n, 0));
+  assert(b1 === b0 + 1, `Bauen über die Hauptaktion: ${b0} → ${b1}`);
+  await ctx6.close();
+});
+
 await test('Ansicht (Telefon): Einsteiger blendet Expertenbereiche aus, Experte zeigt sie, Produktionsketten öffnen', async () => {
   const ctx5 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const p5 = await ctx5.newPage();
